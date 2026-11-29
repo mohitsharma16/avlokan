@@ -498,3 +498,10 @@ textarea.av-input { resize: vertical; line-height: 1.5; }
 
 /* A chapter link should land immediately, even during an earlier smooth scroll. */
 html:has(.av-review-chapter:target) { scroll-behavior: auto; }
+
+@media (width < 48rem) {
+  .av-review-player > .av-annotation-tools {
+    position: static;
+    max-width: 100%;
+  }
+}

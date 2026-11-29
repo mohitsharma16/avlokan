@@ -197,17 +197,13 @@ const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
 
     return (
         <div
-            className="av-anim-scale-in"
+            className="av-annotation-tools av-anim-scale-in absolute top-4 left-4 max-w-[calc(100%_-_32px)]"
             style={{
-                position: "absolute",
-                top: 16,
-                left: 16,
                 zIndex: 20,
                 display: "flex",
                 alignItems: "center",
                 gap: 6,
                 flexWrap: "wrap",
-                maxWidth: "calc(100% - 32px)",
                 padding: "8px 10px",
                 background: "color-mix(in srgb, var(--color-surface) 92%, transparent)",
                 backdropFilter: "blur(12px)",

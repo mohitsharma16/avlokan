@@ -14,7 +14,7 @@
 .env
 .env.*
 
-yarn.lock
+package-lock.json
 
 .idea
 
@@ -29,3 +29,8 @@ PROJECT_DOCUMENTATION.md
 WARP.md
 /docs/
 /design-md/
+/AGENTS.md
+/APPLICATION_AUDIT.md
+/APPLICATION_MINDMAP.md
+/DESIGN_AND_VISUAL_IDENTITY.md
+/ISSUE_HANDOFF.md

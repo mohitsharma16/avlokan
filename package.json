@@ -1,5 +1,6 @@
 {
   "name": "avlokan",
+  "packageManager": "yarn@1.22.22",
   "private": true,
   "type": "module",
   "scripts": {

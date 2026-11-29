@@ -34,6 +34,8 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [] }: any) =>
   const [showModal, setShowModal] = useState(false);
   useModalHistory(showModal, () => setShowModal(false), `review-${revision.id}`);
   const [sidebarWidth, setSidebarWidth] = useState(320);
+  const [discussionOpen, setDiscussionOpen] = useState(false);
+  const discussionId = React.useId();
   const [isResizing, setIsResizing] = useState(false);
   const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
   const [showHelpOverlay, setShowHelpOverlay] = useState(false);
@@ -414,10 +416,10 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [] }: any) =>
             </div>
           </header>
 
-          <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-visible">
             {/* ── Left: frame + docked timeline ── */}
-            <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
-              <div className="flex-1 bg-black relative" ref={attachPlayer} style={{ minHeight: 0 }}>
+            <div className="av-review-player relative flex min-w-0 flex-none flex-col md:flex-1">
+              <div className="relative aspect-video min-h-0 flex-none bg-black md:aspect-auto md:flex-1" ref={attachPlayer}>
                 {videoUrl && (
                   <>
                     <video
@@ -454,33 +456,32 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [] }: any) =>
                   )}
                 </div>
 
-                {/* Annotation Toolbar */}
-                {isAnnotating && (
-                  <AnnotationToolbar
-                    annotationTool={annotationTool}
-                    setAnnotationTool={setAnnotationTool}
-                    brushColor={brushColor}
-                    setBrushColor={setBrushColor}
-                    brushSize={brushSize}
-                    setBrushSize={setBrushSize}
-                    annotationDuration={annotationDuration}
-                    setAnnotationDuration={setAnnotationDuration}
-                    onSave={saveAnnotation}
-                    onClear={clearCurrentAnnotations}
-                    onUndo={undo}
-                    onRedo={redo}
-                    canUndo={canUndo}
-                    canRedo={canRedo}
-                    snapToGrid={snapToGrid}
-                    onToggleSnap={() => setSnapToGrid((p) => !p)}
-                    gridSize={gridSize}
-                    onGridSizeChange={setGridSize}
-                    cursorPosition={cursorPosition}
-                    shapeSize={shapeSize}
-                  />
-                )}
               </div>
-
+              {/* Annotation Toolbar */}
+              {isAnnotating && (
+                <AnnotationToolbar
+                  annotationTool={annotationTool}
+                  setAnnotationTool={setAnnotationTool}
+                  brushColor={brushColor}
+                  setBrushColor={setBrushColor}
+                  brushSize={brushSize}
+                  setBrushSize={setBrushSize}
+                  annotationDuration={annotationDuration}
+                  setAnnotationDuration={setAnnotationDuration}
+                  onSave={saveAnnotation}
+                  onClear={clearCurrentAnnotations}
+                  onUndo={undo}
+                  onRedo={redo}
+                  canUndo={canUndo}
+                  canRedo={canRedo}
+                  snapToGrid={snapToGrid}
+                  onToggleSnap={() => setSnapToGrid((p) => !p)}
+                  gridSize={gridSize}
+                  onGridSizeChange={setGridSize}
+                  cursorPosition={cursorPosition}
+                  shapeSize={shapeSize}
+                />
+              )}
               {/* Docked timeline: playhead, comment + annotation markers */}
               <div style={{ borderTop: "1px solid var(--color-border)", background: "var(--color-bg-secondary)", padding: "10px 16px 12px" }}>
                 <VideoTimeline
@@ -494,15 +495,24 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [] }: any) =>
             </div>
 
             {/* ── Right: comments + AI review ── */}
+            <button
+              type="button"
+              className="av-btn av-btn-secondary mx-4 my-2 shrink-0 self-start md:hidden!"
+              aria-controls={discussionId}
+              aria-expanded={discussionOpen}
+              onClick={() => setDiscussionOpen(open => !open)}
+            >
+              {discussionOpen ? "Hide discussion" : "Show discussion"}
+            </button>
             <div
+              id={discussionId}
+              className={`w-full flex-none flex-col md:flex md:w-(--discussion-width) ${discussionOpen ? "flex" : "hidden"}`}
               style={{
-                width: `${sidebarWidth}px`,
+                "--discussion-width": `${sidebarWidth}px`,
                 background: "var(--color-bg-secondary)",
                 borderLeft: "1px solid var(--color-border)",
-                display: "flex",
-                flexDirection: "column",
                 minHeight: 0,
-              }}
+              } as React.CSSProperties}
             >
               <div style={{ flex: 1, overflowY: "auto" }}>
                 <CommentsPanel

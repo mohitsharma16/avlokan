@@ -388,7 +388,7 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
         >
             {onResizeStart && (
                 <div
-                    className="absolute left-0 top-0 bottom-0 w-1 cursor-col-resize z-10 transition-colors"
+                    className="absolute left-0 top-0 bottom-0 hidden w-1 cursor-col-resize z-10 transition-colors md:block"
                     style={{ background: "var(--border)" }}
                     onMouseDown={onResizeStart}
                 />

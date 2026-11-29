@@ -1,6 +1,7 @@
 import { subscribeToRecords } from "../../utils/subscribeToRecords";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { Canvas, FabricObject, Circle, Rect, Textbox, PencilBrush, Line, Triangle, Group } from "fabric";
+import { annotationAtTime, frameKey } from "../../utils/frameAnnotation";
 import type { Annotation } from "../../types";
 
 export type AnnotationTool = 'pen' | 'rectangle' | 'circle' | 'text' | 'arrow' | 'highlight';
@@ -25,6 +26,10 @@ export function useAnnotations({
     showModal,
 }: UseAnnotationsProps) {
     const fabricCanvasRef = useRef<Canvas | null>(null);
+    const displayedKey = useRef<string | null>(null);
+    const presentedTime = useRef<number | null>(null);
+    const pendingLoad = useRef<AbortController | null>(null);
+    const writing = useRef(false);
     const drawingShapeRef = useRef<FabricObject | null>(null);
     const drawingOriginRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
     const isDrawingRef = useRef(false);
@@ -151,11 +156,20 @@ export function useAnnotations({
             video.removeEventListener('play', updateCanvasSize);
             window.removeEventListener('resize', updateCanvasSize);
             resizeObserver.disconnect();
+            pendingLoad.current?.abort();
+            pendingLoad.current = null;
+            displayedKey.current = null;
+            presentedTime.current = null;
             canvas.dispose();
             fabricCanvasRef.current = null;
             setCurrentAnnotation(null);
         };
     }, [showModal, canvasRef, videoRef, containerRef, pushUndoState]);
+
+    // Older drawings store the playhead time. Keep those exact positions editable.
+    const editTime = useCallback((time: number) => {
+        return annotationAtTime(annotations, time, true)?.timestamp ?? presentedTime.current ?? time;
+    }, [annotations]);
 
     // Save current annotation to PocketBase
     const saveAnnotation = useCallback(async () => {
@@ -163,73 +177,69 @@ export function useAnnotations({
 
         const canvas = fabricCanvasRef.current;
         const video = videoRef.current;
-        const timestamp = video.currentTime;
+        if (video.seeking) return;
+        const timestamp = editTime(video.currentTime);
         const canvasData = canvas.toJSON();
 
+        const existing = annotationAtTime(annotations, timestamp, true);
+        const key = existing?.id ?? `draft-${frameKey(timestamp)}`;
+        if (writing.current || pendingLoad.current || displayedKey.current !== key) return;
+        writing.current = true;
         try {
-            const existing = annotations.find(ann => Math.abs(ann.timestamp - timestamp) < 0.5);
-
-            if (existing) {
-                await pb.collection("annotations").update(existing.id, {
-                    canvasData,
-                    timestamp,
-                    duration: annotationDuration,
-                });
-                setAnnotations(prev =>
-                    prev.map(ann => ann.id === existing.id ? { ...ann, canvasData, timestamp, duration: annotationDuration } : ann)
-                );
-                setCurrentAnnotation({ ...existing, canvasData, timestamp, duration: annotationDuration });
-            } else {
-                const newRecord = await pb.collection("annotations").create({
-                    revisionId: revision.id,
-                    timestamp,
-                    duration: annotationDuration,
-                    canvasData,
+            const changes = { canvasData, duration: annotationDuration };
+            const collection = pb.collection("annotations");
+            const saved: Annotation = existing
+                ? await collection.update(existing.id, changes)
+                : await collection.create({
+                    ...changes, revisionId: revision.id, timestamp,
                     createdBy: user?.email || user?.name || "unknown",
                 });
-
-                const newAnnotation: Annotation = {
-                    id: newRecord.id,
-                    revisionId: revision.id,
-                    timestamp,
-                    duration: annotationDuration,
-                    canvasData,
-                    createdBy: user?.email || user?.name || "unknown",
-                };
-
-                setAnnotations(prev => [...prev, newAnnotation]);
-                setCurrentAnnotation(newAnnotation);
+            setAnnotations(prev => [...prev.filter(ann => ann.id !== saved.id), saved]);
+            if (fabricCanvasRef.current === canvas && displayedKey.current === key) {
+                displayedKey.current = saved.id;
+                setCurrentAnnotation(saved);
             }
         } catch (error) {
             console.error("Error saving annotation:", error);
             alert("Failed to save annotation. Please try again.");
+        } finally {
+            writing.current = false;
         }
-    }, [annotations, pb, revision.id, user, annotationDuration]);
+    }, [annotations, pb, revision.id, user, annotationDuration, videoRef, editTime]);
 
-    // Load annotation for current timestamp — uses duration range
-    const loadAnnotationForTime = useCallback((currentTime: number) => {
-        if (!fabricCanvasRef.current) return;
-
+    const loadAnnotationForTime = useCallback((time: number) => {
         const canvas = fabricCanvasRef.current;
+        if (!canvas) return;
+        if (isAnnotating) time = editTime(time);
+        const annotation = annotationAtTime(annotations, time, isAnnotating);
+        const key = annotation?.id ?? (isAnnotating ? `draft-${frameKey(time)}` : "playback");
+        if (displayedKey.current === key) return;
 
-        const annotation = annotations.find(ann => {
-            const dur = ann.duration || 5;
-            return currentTime >= ann.timestamp && currentTime <= ann.timestamp + dur;
-        });
-
-        if (annotation && currentAnnotation?.id === annotation.id) return;
-
+        pendingLoad.current?.abort();
+        pendingLoad.current = null;
+        displayedKey.current = key;
+        undoStackRef.current = [];
+        redoStackRef.current = [];
+        syncUndoRedoState();
         canvas.clear();
+        setCurrentAnnotation(null);
+        if (!annotation) return;
 
-        if (annotation) {
-            canvas.loadFromJSON(annotation.canvasData).then(() => {
-                canvas.renderAll();
-                setCurrentAnnotation(annotation);
-            });
-        } else {
-            setCurrentAnnotation(null);
-        }
-    }, [annotations, currentAnnotation]);
+        const controller = new AbortController();
+        pendingLoad.current = controller;
+        canvas.loadFromJSON(annotation.canvasData, undefined, { signal: controller.signal }).then(() => {
+            if (controller.signal.aborted) return;
+            canvas.renderAll();
+            setCurrentAnnotation(annotation);
+        }).catch(error => {
+            if (!controller.signal.aborted) {
+                displayedKey.current = null;
+                console.error("Error loading annotation:", error);
+            }
+        }).finally(() => {
+            if (pendingLoad.current === controller) pendingLoad.current = null;
+        });
+    }, [annotations, isAnnotating, syncUndoRedoState, editTime]);
 
     // Set up annotation tools
     const setupAnnotationTool = useCallback((tool: string) => {
@@ -514,35 +524,36 @@ export function useAnnotations({
         canvas.requestRenderAll();
     }, [pushUndoState]);
 
-    // Clear all annotations on current timestamp and delete from PocketBase
     const clearCurrentAnnotations = useCallback(async () => {
-        if (!fabricCanvasRef.current || !videoRef.current) return;
-
         const canvas = fabricCanvasRef.current;
-        const timestamp = videoRef.current.currentTime;
-
-        const toDelete = annotations.filter(ann => Math.abs(ann.timestamp - timestamp) < 0.5);
-
-        canvas.clear();
-
-        for (const ann of toDelete) {
-            try {
-                await pb.collection("annotations").delete(ann.id);
-            } catch (error) {
-                console.error("Error deleting annotation:", error);
+        const video = videoRef.current;
+        if (!canvas || !video || video.seeking || writing.current || pendingLoad.current) return;
+        const time = editTime(video.currentTime);
+        const frame = frameKey(time);
+        const existing = annotationAtTime(annotations, time, true);
+        const key = existing?.id ?? `draft-${frame}`;
+        if (displayedKey.current !== key) return;
+        writing.current = true;
+        try {
+            if (existing) {
+                await pb.collection("annotations").delete(existing.id);
+                setAnnotations(prev => prev.filter(ann => ann.id !== existing.id));
             }
+            if (fabricCanvasRef.current === canvas && displayedKey.current === key) {
+                canvas.clear();
+                displayedKey.current = `draft-${frame}`;
+                setCurrentAnnotation(null);
+                undoStackRef.current = [];
+                redoStackRef.current = [];
+                syncUndoRedoState();
+            }
+        } catch (error) {
+            console.error("Error deleting annotation:", error);
+            alert("Failed to clear annotation. Please try again.");
+        } finally {
+            writing.current = false;
         }
-
-        setAnnotations(prev =>
-            prev.filter(ann => Math.abs(ann.timestamp - timestamp) > 0.5)
-        );
-        setCurrentAnnotation(null);
-
-        // Reset undo/redo stacks on clear
-        undoStackRef.current = [];
-        redoStackRef.current = [];
-        syncUndoRedoState();
-    }, [annotations, pb, syncUndoRedoState]);
+    }, [annotations, pb, videoRef, syncUndoRedoState, editTime]);
 
     // Set up annotation tool when it changes
     useEffect(() => {
@@ -568,6 +579,26 @@ export function useAnnotations({
         };
     }, [showModal, handleMouseDown, handleMouseMove, handleMouseUp]);
 
+    useEffect(() => {
+        const video = videoRef.current;
+        if (!showModal || !video || !video.requestVideoFrameCallback) return;
+        const onSeeking = () => { presentedTime.current = null; };
+        let callback: number;
+        const onFrame: VideoFrameRequestCallback = (_, frame) => {
+            if (!video.seeking) {
+                presentedTime.current = frame.mediaTime;
+                if (video.paused) loadAnnotationForTime(video.currentTime);
+            }
+            callback = video.requestVideoFrameCallback(onFrame);
+        };
+        callback = video.requestVideoFrameCallback(onFrame);
+        video.addEventListener("seeking", onSeeking);
+        return () => {
+            video.cancelVideoFrameCallback(callback);
+            video.removeEventListener("seeking", onSeeking);
+        };
+    }, [showModal, videoRef, loadAnnotationForTime]);
+
     // Load annotations when video time changes
     useEffect(() => {
         if (!videoRef.current || !showModal) return;
@@ -577,11 +608,10 @@ export function useAnnotations({
             loadAnnotationForTime(video.currentTime);
         };
 
-        // Fetched drawings can arrive while playback is paused on the first frame.
-        if (video.currentTime === 0 && annotations.length && !isAnnotating) handleTimeUpdate();
+        handleTimeUpdate();
         video.addEventListener('timeupdate', handleTimeUpdate);
         return () => video.removeEventListener('timeupdate', handleTimeUpdate);
-    }, [showModal, loadAnnotationForTime, annotations, isAnnotating]);
+    }, [showModal, videoRef, loadAnnotationForTime]);
 
     // Fetch annotations from PocketBase when modal opens
     const fetchAnnotations = useCallback(async () => {

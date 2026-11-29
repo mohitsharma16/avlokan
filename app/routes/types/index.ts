@@ -76,6 +76,9 @@ export interface Annotation {
 }
 
 export interface AssetCardProps {
+  onOpen?: () => void;
+  onClose?: () => void;
+  initiallyOpen?: boolean;
   revision: AssetRevision;
   /** Breadcrumb shown in the review header, e.g. [client, project, asset]. */
   context?: string[];

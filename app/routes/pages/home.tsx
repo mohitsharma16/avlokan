@@ -2,6 +2,7 @@ export const handle = { protected: true };
 import React, { useEffect, useState } from "react";
 import type { RecordModel } from "pocketbase";
 import AssetCard from "../components/AssetCard/AssetCard";
+import ContinueReview, { readReviewLocation, type ReviewLocation } from "../components/ContinueReview";
 import type { AssetRevision } from "../types";
 import { formatRevisionLabel } from "../utils/revisionVersion";
 import Header from "../components/Header/Header";
@@ -99,6 +100,24 @@ function ListFeedback({ status, label, onRetry }: {
 
 const Home: React.FC = () => {
   const { pb, user } = useAuth();
+  const storageKey = `avlokan:last-review:${pb.baseURL}:${user?.id}`;
+  return <Workspace key={storageKey} storageKey={storageKey} />;
+};
+
+function Workspace({ storageKey }: { storageKey: string }) {
+  const { pb, user } = useAuth();
+  const [lastReview, setLastReview] = useState<ReviewLocation | null>(null);
+  const [reviewRefresh, setReviewRefresh] = useState(0);
+  useEffect(() => {
+    if (user) setLastReview(readReviewLocation(storageKey));
+  }, [storageKey, user?.id]);
+
+  function rememberRevision(revisionId: string) {
+    if (!user) return;
+    const location = { clientId: selectedClient, projectId: selectedProject, revisionId };
+    setLastReview(location);
+    try { localStorage.setItem(storageKey, JSON.stringify(location)); } catch { /* Keep the in-memory shortcut. */ }
+  }
 
   const [clients, setClients] = useState<RecordModel[]>([]);
   const [projects, setProjects] = useState<RecordModel[]>([]);
@@ -244,6 +263,8 @@ const Home: React.FC = () => {
             Pick a client, project and asset to review its revisions.
           </p>
         </div>
+
+        {lastReview && <ContinueReview key={lastReview.revisionId} location={lastReview} refresh={reviewRefresh} />}
 
         {/* ── Clients ── */}
         <Section index="01" title="Clients" count={clientStatus === "ready" ? clients.length : undefined}>
@@ -407,7 +428,8 @@ const Home: React.FC = () => {
                             </span>
                           </button>
                         )}
-                        <AssetCard revision={revision} context={[selectedClientRec?.name, selectedProjectRec?.name, selectedAssetRec?.name].filter(Boolean) as string[]} />
+                        <AssetCard revision={revision} context={[selectedClientRec?.name, selectedProjectRec?.name, selectedAssetRec?.name].filter(Boolean) as string[]}
+                          onOpen={() => rememberRevision(revision.id)} onClose={() => setReviewRefresh(n => n + 1)} />
                       </div>
                     );
                   })}

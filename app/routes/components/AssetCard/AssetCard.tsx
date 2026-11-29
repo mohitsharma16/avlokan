@@ -17,7 +17,7 @@ import KeyboardShortcutsHelp from "./KeyboardShortcutsHelp";
 import { generateShareLink } from "./utils";
 import { Badge, type Status } from "../design";
 
-const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [] }: any) => {
+const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, onClose, initiallyOpen = false }) => {
   const { user, pb } = useAuth();
   const videoUrl = revision.video
     ? pb.files.getURL(revision, revision.video)
@@ -31,8 +31,16 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [] }: any) =>
     setPlayerContainer(node);
   }, []);
 
-  const [showModal, setShowModal] = useState(false);
-  useModalHistory(showModal, () => setShowModal(false), `review-${revision.id}`);
+  const [showModal, setShowModal] = useState(initiallyOpen);
+  const openReview = () => {
+    setShowModal(true);
+    onOpen?.();
+  };
+  const closeReview = () => {
+    setShowModal(false);
+    onClose?.();
+  };
+  useModalHistory(showModal, closeReview, `review-${revision.id}`);
   const [sidebarWidth, setSidebarWidth] = useState(320);
   const [discussionOpen, setDiscussionOpen] = useState(false);
   const discussionId = React.useId();
@@ -135,7 +143,7 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [] }: any) =>
   useKeyboardShortcuts({
     videoRef,
     isModalOpen: showModal,
-    onCloseModal: () => setShowModal(false),
+    onCloseModal: closeReview,
     onSubmitComment: handleSubmit,
     onToggleAnnotating: toggleAnnotating,
     onToggleHelp: () => setShowHelpOverlay((p) => !p),
@@ -333,11 +341,11 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [] }: any) =>
 
   return (
     <>
-      <article
-        onClick={() => setShowModal(true)}
+      {!initiallyOpen && <article
+        onClick={openReview}
         className="av-surface av-surface-interactive"
         role="button" tabIndex={0} aria-label={`Open review: ${revision.title || "Untitled revision"}`}
-        onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); setShowModal(true); } }}
+        onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); openReview(); } }}
         style={{ overflow: "hidden", cursor: "pointer", fontFamily: "var(--font-sans)" }}
       >
         <div style={{ position: "relative", width: "100%", aspectRatio: "16/9", background: "var(--color-bg-tertiary)" }}>
@@ -372,13 +380,13 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [] }: any) =>
             />
           )}
         </div>
-      </article>
+      </article>}
 
       {showModal && (
         <div role="dialog" aria-modal="true" aria-label={`Review: ${revision.title || "Untitled revision"}`} style={{ position: "fixed", inset: 0, zIndex: 200, background: "var(--color-bg)", display: "flex", flexDirection: "column", fontFamily: "var(--font-sans)" }}>
           {/* ── Review header: path · revision · status · tasks ── */}
           <header style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 56, padding: "0 16px", borderBottom: "1px solid var(--color-border)", background: "var(--color-bg-secondary)", flexWrap: "wrap" }}>
-            <button onClick={() => setShowModal(false)} className="av-btn av-btn-secondary" aria-label="Back to revisions">
+            <button onClick={closeReview} className="av-btn av-btn-secondary" aria-label="Back to revisions">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
               Back
               <span className="av-kbd" style={{ marginLeft: 2 }}>Esc</span>

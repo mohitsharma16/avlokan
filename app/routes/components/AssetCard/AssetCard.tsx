@@ -25,6 +25,11 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [] }: any) =>
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const [playerContainer, setPlayerContainer] = useState<HTMLDivElement | null>(null);
+  const attachPlayer = useCallback((node: HTMLDivElement | null) => {
+    containerRef.current = node;
+    setPlayerContainer(node);
+  }, []);
 
   const [showModal, setShowModal] = useState(false);
   useModalHistory(showModal, () => setShowModal(false), `review-${revision.id}`);
@@ -122,7 +127,7 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [] }: any) =>
     resetZoom,
     transformStyle,
     isZoomed,
-  } = useVideoZoom({ containerRef });
+  } = useVideoZoom(playerContainer);
 
   // Keyboard shortcuts hook
   useKeyboardShortcuts({
@@ -412,7 +417,7 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [] }: any) =>
           <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
             {/* ── Left: frame + docked timeline ── */}
             <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
-              <div className="flex-1 bg-black relative" ref={containerRef} style={{ minHeight: 0 }}>
+              <div className="flex-1 bg-black relative" ref={attachPlayer} style={{ minHeight: 0 }}>
                 {videoUrl && (
                   <>
                     <video

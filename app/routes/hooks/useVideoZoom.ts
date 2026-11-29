@@ -1,10 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 
-interface UseVideoZoomProps {
-    containerRef: React.RefObject<HTMLDivElement | null>;
-}
-
-export function useVideoZoom({ containerRef }: UseVideoZoomProps) {
+export function useVideoZoom(container: HTMLDivElement | null) {
     const [zoomLevel, setZoomLevel] = useState(1);
     const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
     const isPanningRef = useRef(false);
@@ -41,7 +37,6 @@ export function useVideoZoom({ containerRef }: UseVideoZoomProps) {
 
     // Scroll-wheel zoom
     useEffect(() => {
-        const container = containerRef.current;
         if (!container) return;
 
         const handleWheel = (e: WheelEvent) => {
@@ -58,11 +53,10 @@ export function useVideoZoom({ containerRef }: UseVideoZoomProps) {
 
         container.addEventListener("wheel", handleWheel, { passive: false });
         return () => container.removeEventListener("wheel", handleWheel);
-    }, [containerRef]);
+    }, [container]);
 
     // Pan with middle mouse or shift+left mouse
     useEffect(() => {
-        const container = containerRef.current;
         if (!container) return;
 
         const handleMouseDown = (e: MouseEvent) => {
@@ -103,7 +97,7 @@ export function useVideoZoom({ containerRef }: UseVideoZoomProps) {
             window.removeEventListener("mousemove", handleMouseMove);
             window.removeEventListener("mouseup", handleMouseUp);
         };
-    }, [containerRef, zoomLevel, panOffset]);
+    }, [container, zoomLevel, panOffset]);
 
     const transformStyle: React.CSSProperties = {
         transform: `scale(${zoomLevel}) translate(${panOffset.x / zoomLevel}px, ${panOffset.y / zoomLevel}px)`,

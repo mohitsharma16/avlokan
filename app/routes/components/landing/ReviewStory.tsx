@@ -4,11 +4,11 @@ import { ProductWindow } from "./ReviewScene";
 import { useCinematic } from "../motion/useScrollProgress";
 
 const CHAPTERS = [
-  { id: "annotate", label: "Annotate", title: "Say exactly what needs to change.", body: "Draw directly on the frame. Point to the problem. Leave context where it matters.", start: 0.20, frame: 0.32 },
-  { id: "act", label: "Act", title: "Feedback shouldn't stop at comments.", body: "Turn a comment into a task, assign it to a teammate, and follow it from open to resolved.", start: 0.36, frame: 0.49 },
-  { id: "revise", label: "Revise", title: "Every revision. One timeline.", body: "Each new upload lands beside the last one. Compare any two revisions side by side and see what changed.", start: 0.62, frame: 0.68 },
-  { id: "ai", label: "Check", title: "Let AI catch what humans shouldn't have to.", body: "A first-pass review of typography, contrast, layout and accessibility — with findings pinned to the frame, inside the same review.", start: 0.77, frame: 0.88 },
-  { id: "done", label: "Close", title: "Every task resolved. Every revision on the record.", body: "When the feedback is done, the review is done.", start: 0.92, frame: 0.99 },
+  { id: "annotate", label: "Annotate", title: "Say exactly what needs to change.", body: "In the first cut of Spring Spot, NORTHWIND fades into the sunrise. Maya circles the title at 00:12 and asks for a darker sky.", start: 0.20, frame: 0.32 },
+  { id: "act", label: "Act", title: "Feedback shouldn't stop at comments.", body: "Maya assigns the title change to Sarah. The task keeps the original comment and frame together.", start: 0.36, frame: 0.49 },
+  { id: "revise", label: "Revise", title: "Every revision. One timeline.", body: "Compare the same frame at 00:12. R01 loses the pale title in the sky. In R02, Sarah darkens the sky behind the lettering.", start: 0.62, frame: 0.68 },
+  { id: "ai", label: "Check", title: "Let AI catch what humans shouldn't have to.", body: "The contrast check revisits the marked title in R02. The white lettering now stands out against the sunrise.", start: 0.77, frame: 0.88 },
+  { id: "done", label: "Close", title: "Every task resolved. Every revision on the record.", body: "Maya approves R02. Her original request and the revised frame stay with the cut.", start: 0.92, frame: 0.99 },
 ];
 
 function ChapterPreview({ frame }: { frame: number }) {

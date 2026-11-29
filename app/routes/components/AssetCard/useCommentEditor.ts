@@ -110,19 +110,23 @@ export function useCommentEditor({
         editor.focus();
     };
 
+    const currentTimePill = (seconds: number): TimestampPill => {
+        const timestamp = formatTime(seconds);
+        return { id: crypto.randomUUID(), text: `@${timestamp}`, timestamp };
+    };
+
+    const commentAtCurrentTime = () => {
+        if (!videoRef.current) return;
+        videoRef.current.pause();
+        const pill = currentTimePill(videoRef.current.currentTime);
+        setTimestampPills(prev => [pill, ...prev.filter(item => item.timestamp !== pill.timestamp)]);
+        editorRef.current?.focus();
+    };
+
     const insertCurrentTimeFrame = () => {
         if (videoRef.current && editorRef.current && monacoInstance) {
             const editor = editorRef.current;
-            const currentTime = videoRef.current.currentTime;
-            const formattedTime = formatTime(currentTime);
-            const timeTag = `@${formattedTime}`;
-
-            const newPill: TimestampPill = {
-                id: crypto.randomUUID(),
-                text: timeTag,
-                timestamp: formattedTime,
-            };
-
+            const newPill = currentTimePill(videoRef.current.currentTime);
             setTimestampPills((prev) => [...prev, newPill]);
 
             const position = editor.getPosition();
@@ -560,6 +564,7 @@ export function useCommentEditor({
     ]);
 
     return {
+        commentAtCurrentTime,
         comments,
         commentText,
         timestampPills,

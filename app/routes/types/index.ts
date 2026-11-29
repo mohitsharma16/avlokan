@@ -52,6 +52,7 @@ export interface Comment {
 
 export interface Revision {
   id: string;
+  versionNumber?: number;
   title: string;
   description: string;
   video?: string;

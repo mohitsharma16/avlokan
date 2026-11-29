@@ -9,6 +9,23 @@ interface RevisionFormProps {
   onSuccess: () => void;
 }
 
+const videoFormats = [
+  { label: "MP4", types: ["video/mp4"], extensions: [".mp4"] },
+  { label: "MOV", types: ["video/quicktime"], extensions: [".mov", ".qt"] },
+  { label: "MKV", types: ["video/x-matroska", "video/matroska"], extensions: [".mkv"] },
+];
+const acceptedFiles = videoFormats.flatMap(({ types, extensions }) => [...types, ...extensions]).join(",");
+const formatList = videoFormats.map(({ label }) => label).join(", ");
+
+function supportsVideo(file: File) {
+  const type = file.type.toLowerCase();
+  if (type && type !== "application/octet-stream") {
+    return videoFormats.some(format => format.types.includes(type));
+  }
+  const name = file.name.toLowerCase();
+  return videoFormats.some(format => format.extensions.some(extension => name.endsWith(extension)));
+}
+
 function formatBytes(bytes: number) {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -26,8 +43,10 @@ const RevisionForm: React.FC<RevisionFormProps> = ({ assetId, onClose, onSuccess
 
   const pickFile = (file?: File | null) => {
     if (!file) return;
-    if (!file.type.startsWith("video/")) {
-      setError("That doesn't look like a video file.");
+    if (!supportsVideo(file)) {
+      setVideo(null);
+      if (fileInput.current) fileInput.current.value = "";
+      setError(`Unsupported video format. Choose one of these formats: ${formatList}.`);
       return;
     }
     setError(null);
@@ -87,10 +106,10 @@ const RevisionForm: React.FC<RevisionFormProps> = ({ assetId, onClose, onSuccess
               ) : (
                 <>
                   <p style={{ margin: 0, fontSize: 14, fontWeight: 550 }}>Drop a video here, or <span style={{ color: "var(--color-accent-text)" }}>browse</span></p>
-                  <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--color-text-tertiary)" }}>MP4, MOV or WebM</p>
+                  <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--color-text-tertiary)" }}>{formatList}</p>
                 </>
               )}
-              <input ref={fileInput} type="file" accept="video/*" required={!video} onChange={(e) => pickFile(e.target.files?.[0])} style={{ display: "none" }} />
+              <input ref={fileInput} type="file" accept={acceptedFiles} required={!video} onChange={(e) => pickFile(e.target.files?.[0])} style={{ display: "none" }} />
             </div>
           </div>
 

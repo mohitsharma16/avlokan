@@ -100,20 +100,8 @@ export function useAnnotations({
     }, [syncUndoRedoState]);
 
     // Initialize Fabric.js canvas
-    const initializeFabricCanvas = useCallback(() => {
-        if (!canvasRef.current || !videoRef.current) return;
-        if (fabricCanvasRef.current) {
-            const containerEl = containerRef.current;
-            if (containerEl) {
-                const containerRect = containerEl.getBoundingClientRect();
-                fabricCanvasRef.current.setDimensions({
-                    width: containerRect.width,
-                    height: containerRect.height,
-                });
-                fabricCanvasRef.current.renderAll();
-            }
-            return;
-        }
+    useEffect(() => {
+        if (!showModal || !canvasRef.current || !videoRef.current) return;
 
         const video = videoRef.current;
         const canvas = new Canvas(canvasRef.current, {
@@ -145,15 +133,13 @@ export function useAnnotations({
         video.addEventListener('loadedmetadata', updateCanvasSize);
         video.addEventListener('play', updateCanvasSize);
         window.addEventListener('resize', updateCanvasSize);
-        setTimeout(updateCanvasSize, 100);
-        setTimeout(updateCanvasSize, 500);
+        const resizeObserver = new ResizeObserver(updateCanvasSize);
+        if (containerRef.current) resizeObserver.observe(containerRef.current);
+        updateCanvasSize();
 
         fabricCanvasRef.current = canvas;
 
-        const brush = new PencilBrush(canvas);
-        brush.color = brushColor;
-        brush.width = brushSize;
-        canvas.freeDrawingBrush = brush;
+        canvas.freeDrawingBrush = new PencilBrush(canvas);
 
         // Push undo state after freehand path is created
         canvas.on('path:created', () => {
@@ -164,10 +150,12 @@ export function useAnnotations({
             video.removeEventListener('loadedmetadata', updateCanvasSize);
             video.removeEventListener('play', updateCanvasSize);
             window.removeEventListener('resize', updateCanvasSize);
+            resizeObserver.disconnect();
             canvas.dispose();
             fabricCanvasRef.current = null;
+            setCurrentAnnotation(null);
         };
-    }, [brushColor, brushSize, pushUndoState]);
+    }, [showModal, canvasRef, videoRef, containerRef, pushUndoState]);
 
     // Save current annotation to PocketBase
     const saveAnnotation = useCallback(async () => {
@@ -556,20 +544,12 @@ export function useAnnotations({
         syncUndoRedoState();
     }, [annotations, pb, syncUndoRedoState]);
 
-    // Initialize fabric canvas when modal opens
-    useEffect(() => {
-        if (showModal && canvasRef.current && videoRef.current) {
-            const cleanup = initializeFabricCanvas();
-            return cleanup;
-        }
-    }, [showModal, initializeFabricCanvas]);
-
     // Set up annotation tool when it changes
     useEffect(() => {
         if (fabricCanvasRef.current) {
             setupAnnotationTool(annotationTool);
         }
-    }, [annotationTool, setupAnnotationTool]);
+    }, [showModal, annotationTool, setupAnnotationTool]);
 
     // Add mouse event listeners for shape drawing
     useEffect(() => {
@@ -586,7 +566,7 @@ export function useAnnotations({
             canvas.off('mouse:move', handleMouseMove);
             canvas.off('mouse:up', handleMouseUp);
         };
-    }, [handleMouseDown, handleMouseMove, handleMouseUp]);
+    }, [showModal, handleMouseDown, handleMouseMove, handleMouseUp]);
 
     // Load annotations when video time changes
     useEffect(() => {
@@ -660,15 +640,13 @@ export function useAnnotations({
                 videoRef.current.pause();
             }
         }
-        if (entering) {
-            setTimeout(() => initializeFabricCanvas(), 50);
-        } else {
+        if (!entering) {
             // Reset undo/redo when exiting annotation mode
             undoStackRef.current = [];
             redoStackRef.current = [];
             syncUndoRedoState();
         }
-    }, [isAnnotating, initializeFabricCanvas, syncUndoRedoState]);
+    }, [isAnnotating, videoRef, syncUndoRedoState]);
 
     return {
         isAnnotating,

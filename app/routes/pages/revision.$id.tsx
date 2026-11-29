@@ -14,6 +14,7 @@ import { useAnnotations } from "../components/AssetCard/useAnnotations";
 import { useTaskAssignments } from "../hooks/useTaskAssignments";
 import CommentsPanel from "../components/AssetCard/CommentsPanel";
 import AnnotationToolbar from "../components/AssetCard/AnnotationToolbar";
+import { formatRevisionLabel } from "../utils/revisionVersion";
 
 const pb = new PocketBase(import.meta.env.VITE_POCKETBASE_URL);
 
@@ -142,6 +143,9 @@ export default function RevisionViewer() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const discussionRef = useRef<HTMLDivElement>(null);
+  const [previewReady, setPreviewReady] = useState(false);
+  const revisionLabel = revision.versionNumber ? formatRevisionLabel(revision.versionNumber) : "Revision";
 
   const [isAuthorized, setIsAuthorized] = useState(() => {
     if (typeof window !== "undefined") {
@@ -199,6 +203,7 @@ export default function RevisionViewer() {
   // Reuse the same comment editor hook from AssetCard
   const {
     comments,
+    commentAtCurrentTime,
     commentText,
     timestampPills,
     showCommandPalette,
@@ -275,11 +280,25 @@ export default function RevisionViewer() {
           <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: "-0.01em", color: "var(--color-accent-text)" }}>
             Avlokan
           </span>
-          <h2 style={{ fontSize: 20, fontWeight: 700, letterSpacing: "-0.01em", color: "var(--text-primary)", margin: "8px 0 4px" }}>
-            You've been asked to review this
-          </h2>
+          <div className="relative my-4 grid aspect-video place-items-center overflow-hidden rounded-md bg-black">
+            <span className="av-mono text-white">{revisionLabel}</span>
+            {revision.video && (
+              <video
+                key={revision.id}
+                src={pb.files.getURL(revision, revision.video) + "#t=0.001"}
+                muted playsInline preload="metadata" aria-hidden="true"
+                className="absolute inset-0 h-full w-full object-contain"
+                style={{ opacity: previewReady ? 1 : 0 }}
+                onLoadedData={() => setPreviewReady(true)}
+                onError={() => setPreviewReady(false)}
+              />
+            )}
+          </div>
+          <h1 style={{ fontSize: 22, fontWeight: 700, margin: "8px 0 4px" }}>
+            {revision.title || "Untitled revision"}
+          </h1>
           <p style={{ fontSize: 13.5, color: "var(--text-secondary)", margin: "0 0 20px" }}>
-            Enter your email to open this revision. This link is unique to you and will expire.
+            Enter your email to review this cut. The part before @ appears beside your feedback.
           </p>
           <Form method="post">
             <input type="hidden" name="_action" value="authorize" />
@@ -300,7 +319,10 @@ export default function RevisionViewer() {
               </div>
             )}
 
+            <label className="av-label" htmlFor="review-email">Email address</label>
             <input
+              id="review-email"
+              autoComplete="email"
               type="email"
               name="email"
               placeholder="you@company.com"
@@ -316,8 +338,8 @@ export default function RevisionViewer() {
               style={{ width: "100%" }}
             >
               {navigation.state === "submitting"
-                ? "Authenticating…"
-                : "Access Revision"}
+                ? "Opening…"
+                : "Open review"}
             </button>
           </Form>
         </div>
@@ -362,6 +384,7 @@ export default function RevisionViewer() {
                 <div className="relative" ref={containerRef}>
                   <video
                     ref={videoRef}
+                    playsInline
                     src={pb.files.getURL(revision, revision.video)}
                     controls
                     className="w-full rounded-md"
@@ -426,11 +449,18 @@ export default function RevisionViewer() {
                     {isAnnotating ? 'Exit Annotation' : 'Annotate'}
                   </button>
                 </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-3">
+                  <p className="m-0 text-sm">Pause on a frame to leave feedback.</p>
+                  <button type="button" className="av-btn av-btn-secondary av-btn-sm" onClick={() => {
+                    discussionRef.current?.scrollIntoView({ block: "start" });
+                    commentAtCurrentTime();
+                  }}>Comment at this time</button>
+                </div>
               </div>
             )}
           </div>
 
-          <div className="lg:w-1/3 mt-6 lg:mt-0">
+          <div ref={discussionRef} className="lg:w-1/3 mt-6 lg:mt-0">
             <div
               style={{
                 background: "var(--bg-elevated)",

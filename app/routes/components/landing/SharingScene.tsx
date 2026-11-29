@@ -26,7 +26,7 @@ export const SharingScene: React.FC = () => {
           <MotionReveal as="p" className="av-eyebrow" style={{ marginBottom: 16, color: "var(--color-accent-text)" }}>Controlled sharing</MotionReveal>
           <MotionReveal as="h2" className="av-h2" style={{ margin: 0, fontSize: "clamp(38px, 4.6vw, 64px)" }}>Share the review. Not the whole workspace.</MotionReveal>
           <MotionReveal delay={0.1} className="av-lede" style={{ marginTop: 20, maxWidth: 460 }}>
-            Send reviewers a link to a single revision. Each link is tied to the reviewer's email and expires on its own — enforced on the server, not in the URL.
+            Send a link to one revision. Reviewers enter their email to label their feedback, and the link expires after an hour.
           </MotionReveal>
         </div>
 

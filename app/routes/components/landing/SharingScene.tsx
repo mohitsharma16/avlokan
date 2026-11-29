@@ -1,3 +1,4 @@
+import { SpringSpotFrame, springSpot } from "./SpringSpotFrame";
 import React, { useRef } from "react";
 import { motion, useTransform } from "framer-motion";
 import { Clock, Lock, LinkIcon } from "./icons";
@@ -65,10 +66,10 @@ export const SharingScene: React.FC = () => {
             <div style={{ position: "relative", marginTop: 20, padding: 14, borderRadius: "var(--av-radius-md)", border: "1px solid var(--color-border)", background: "var(--color-bg-secondary)", overflow: "hidden" }}>
               <p className="av-eyebrow" style={{ fontSize: 10.5, margin: 0 }}>Reviewer sees</p>
               <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 10 }}>
-                <span aria-hidden style={{ width: 64, aspectRatio: "16/9", borderRadius: 6, background: "linear-gradient(165deg,#1b272d,#4a3d38 50%,#b9835c)" }} />
+                <div aria-hidden style={{ position: "relative", containerType: "inline-size", width: 96, flexShrink: 0, aspectRatio: "16/9", borderRadius: 6, overflow: "hidden" }}><SpringSpotFrame rev={2} /></div>
                 <div>
-                  <div style={{ fontSize: 14, fontWeight: 600 }}>Spring Spot · R02</div>
-                  <div style={{ fontSize: 12.5, color: "var(--color-text-tertiary)" }}>One revision. Nothing else in the workspace.</div>
+                  <div style={{ fontSize: 14, fontWeight: 600 }}>{springSpot.name} · R02</div>
+                  <div style={{ fontSize: 12.5, color: "var(--color-text-tertiary)" }}>Approved frame · {springSpot.time}</div>
                 </div>
               </div>
               <motion.div style={{ position: "absolute", inset: 0, opacity: veil, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, textAlign: "center", fontSize: 13, color: "var(--color-text-primary)", background: "color-mix(in srgb, var(--color-bg-secondary) 92%, transparent)", backdropFilter: "blur(3px)" }}>

@@ -30,7 +30,7 @@ const Copy: React.FC<{ cinematic?: boolean }> = ({ cinematic }) => (
       ))}
     </h1>
     <motion.p className="av-lede" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.55, ease: EASE }} style={{ maxWidth: 560, margin: "28px auto 0" }}>
-      Avlokan brings annotations, conversations, revisions and approvals into one visual review workflow.
+      Follow the Spring Spot title card from its first sunrise frame to the approved cut, one frame of feedback at a time.
     </motion.p>
     <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.7, ease: EASE }} style={{ display: "flex", flexWrap: "wrap", gap: 12, justifyContent: "center", marginTop: 32 }}>
       <Link to="/app" className="av-btn av-btn-primary av-btn-lg">Start Reviewing <Arrow width={16} height={16} /></Link>

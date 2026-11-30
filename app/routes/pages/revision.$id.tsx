@@ -14,6 +14,7 @@ import { useAnnotations } from "../components/AssetCard/useAnnotations";
 import { useTaskAssignments } from "../hooks/useTaskAssignments";
 import CommentsPanel from "../components/AssetCard/CommentsPanel";
 import AnnotationToolbar from "../components/AssetCard/AnnotationToolbar";
+import VideoTimeline from "../components/AssetCard/VideoTimeline";
 import { formatRevisionLabel } from "../utils/revisionVersion";
 
 const pb = new PocketBase(import.meta.env.VITE_POCKETBASE_URL);
@@ -144,6 +145,8 @@ export default function RevisionViewer() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const discussionRef = useRef<HTMLDivElement>(null);
+  const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
+  const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(null);
   const [previewReady, setPreviewReady] = useState(false);
   const revisionLabel = revision.versionNumber ? formatRevisionLabel(revision.versionNumber) : "Revision";
 
@@ -176,6 +179,7 @@ export default function RevisionViewer() {
     annotationTool,
     setAnnotationTool,
     currentAnnotation,
+    annotations,
     brushColor,
     setBrushColor,
     brushSize,
@@ -356,6 +360,7 @@ export default function RevisionViewer() {
           </span>
           <h1 style={{ fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em", color: "var(--text-primary)", margin: "4px 0 0" }}>
             {revision.title}
+            {revision.versionNumber && <span className="av-badge av-badge-plain av-mono ml-2">{revisionLabel}</span>}
           </h1>
           {revision.description && (
             <div
@@ -399,6 +404,11 @@ export default function RevisionViewer() {
                       height: '100%',
                       zIndex: 10,
                       pointerEvents: isAnnotating ? 'auto' : 'none',
+                      outline: currentAnnotation?.id === activeAnnotationId
+                        ? '2px solid var(--color-accent)'
+                        : undefined,
+                      outlineOffset: -2,
+                      borderRadius: 4,
                     }}
                   >
                     <canvas ref={canvasRef} />
@@ -449,6 +459,16 @@ export default function RevisionViewer() {
                     {isAnnotating ? 'Exit Annotation' : 'Annotate'}
                   </button>
                 </div>
+                <VideoTimeline videoRef={videoRef} comments={comments} annotations={annotations}
+                  activeCommentId={activeCommentId} activeAnnotationId={currentAnnotation?.id ?? activeAnnotationId ?? undefined}
+                  onMarkerClick={(id, time) => {
+                    if (videoRef.current) videoRef.current.currentTime = time;
+                    setActiveCommentId(id);
+                  }}
+                  onAnnotationClick={(id, time) => {
+                    if (videoRef.current) videoRef.current.currentTime = time;
+                    setActiveAnnotationId(id);
+                  }} />
                 <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-3">
                   <p className="m-0 text-sm">Pause on a frame to leave feedback.</p>
                   <button type="button" className="av-btn av-btn-secondary av-btn-sm" onClick={() => {
@@ -472,6 +492,7 @@ export default function RevisionViewer() {
             >
               <CommentsPanel
                 comments={comments}
+                activeCommentId={activeCommentId}
                 isAnnotating={isAnnotating}
                 currentAnnotation={currentAnnotation}
                 showCommandPalette={showCommandPalette}

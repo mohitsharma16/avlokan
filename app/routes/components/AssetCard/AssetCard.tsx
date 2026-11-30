@@ -46,6 +46,7 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
   const discussionId = React.useId();
   const [isResizing, setIsResizing] = useState(false);
   const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
+  const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(null);
   const [showHelpOverlay, setShowHelpOverlay] = useState(false);
 
   // Snap-to-grid state
@@ -447,6 +448,11 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
                         height: '100%',
                         zIndex: 10,
                         pointerEvents: isAnnotating ? 'auto' : 'none',
+                        outline: currentAnnotation?.id === activeAnnotationId
+                          ? '2px solid var(--color-accent)'
+                          : undefined,
+                        outlineOffset: -2,
+                        borderRadius: 4,
                       }}
                     >
                       <canvas ref={canvasRef} />
@@ -497,7 +503,12 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
                   comments={comments}
                   annotations={annotations}
                   activeCommentId={activeCommentId}
+                  activeAnnotationId={currentAnnotation?.id ?? activeAnnotationId ?? undefined}
                   onMarkerClick={handleMarkerClick}
+                  onAnnotationClick={(id, timestamp) => {
+                    if (videoRef.current) videoRef.current.currentTime = timestamp;
+                    setActiveAnnotationId(id);
+                  }}
                 />
               </div>
             </div>

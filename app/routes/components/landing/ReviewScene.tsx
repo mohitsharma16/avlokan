@@ -1,3 +1,4 @@
+import { ReviewMarker } from "../ReviewMarker";
 import { SpringSpotFrame, springSpot } from "./SpringSpotFrame";
 import React from "react";
 import { motion, useTransform, type MotionValue } from "framer-motion";
@@ -52,10 +53,10 @@ export const VideoFrame: React.FC<{ p: P }> = ({ p }) => {
         <span style={{ position: "absolute", top: "50%", left: "50%", width: 22, height: 22, borderRadius: "50%", transform: "translate(-50%,-50%)", background: "#fff", boxShadow: "0 2px 10px rgba(0,0,0,0.4)" }} />
       </motion.div>
       <At p={p} a={0.62} b={0.64} out={[0.72, 0.74]} style={{ position: "absolute", left: 10, top: 10 }}>
-        <span className="av-badge av-badge-plain" style={{ background: "rgba(10,10,12,0.75)", color: "#fff", borderColor: "rgba(255,255,255,0.18)" }}>R01 · before</span>
+        <span className="av-badge av-badge-plain av-mono" style={{ background: "rgba(10,10,12,0.75)", color: "#fff", borderColor: "rgba(255,255,255,0.18)" }}>R01 · before</span>
       </At>
       <At p={p} a={0.62} b={0.64} out={[0.72, 0.74]} style={{ position: "absolute", right: 10, top: 10 }}>
-        <span className="av-badge av-badge-plain" style={{ background: "rgba(10,10,12,0.75)", color: "#fff", borderColor: "rgba(255,255,255,0.18)" }}>R02 · after</span>
+        <span className="av-badge av-badge-plain av-mono" style={{ background: "rgba(10,10,12,0.75)", color: "#fff", borderColor: "rgba(255,255,255,0.18)" }}>R02 · after</span>
       </At>
 
       {/* annotation stroke */}
@@ -102,22 +103,27 @@ export const SceneTimeline: React.FC<{ p: P }> = ({ p }) => {
         <span>00:00</span><span>00:10</span><span>00:20</span><span>00:30</span>
       </div>
       <div aria-hidden style={{ height: 14, backgroundImage: "repeating-linear-gradient(90deg, var(--color-border-strong) 0 1px, transparent 1px 12px)" }} />
-      <div style={{ position: "relative", height: 22, marginTop: 2, borderRadius: 6, background: "var(--color-bg-tertiary)" }}>
-        <At p={p} a={T.stamp[0]} b={T.stamp[1]} dy={0} from={0.4} style={{ position: "absolute", left: "40%", top: 4, width: 4, height: 14, borderRadius: 2, background: "var(--color-accent)" }} />
-        <At p={p} a={0.83} b={0.86} dy={0} from={0.4} style={{ position: "absolute", left: "40%", top: 4, width: 4, height: 14, borderRadius: 2, background: "var(--color-success)" }} />
+      <div style={{ position: "relative", height: 40, borderRadius: 6, background: "var(--color-bg-tertiary)" }}>
+        <At p={p} a={T.comment[0]} b={T.comment[1]} dy={0} style={{ position: "absolute", left: "40%", top: 0, marginLeft: -5 }}><ReviewMarker kind="comment" /></At>
+        <At p={p} a={T.stamp[0]} b={T.stamp[1]} dy={0} style={{ position: "absolute", left: "40%", bottom: 0, marginLeft: -5 }}><ReviewMarker kind="annotation" active /></At>
+      </div>
+      <div className="flex items-center gap-3 text-xs">
+        <span className="inline-flex items-center gap-1"><ReviewMarker kind="comment" /> Comment</span>
+        <span className="inline-flex items-center gap-1"><ReviewMarker kind="annotation" /> Annotation</span>
+        <span className="av-mono">{springSpot.time}</span>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8 }}>
         <span className="av-eyebrow" style={{ fontSize: 9.5 }}>Revisions</span>
         <div style={{ position: "relative" }}>
-          <span className="av-badge av-badge-plain" style={{ position: "relative" }}>R01</span>
+          <span className="av-badge av-badge-plain av-mono" style={{ position: "relative" }}>R01</span>
           <motion.span aria-hidden style={{ position: "absolute", inset: 0, borderRadius: 99, border: "1px solid var(--color-accent)", opacity: r1Active }} />
         </div>
         <At p={p} a={0.5} b={0.56} dx={-10} dy={0}>
-          <span className="av-badge av-badge-plain" style={{ borderColor: "var(--color-accent)", color: "var(--color-accent-text)" }}>R02</span>
+          <span className="av-badge av-badge-plain av-mono" style={{ borderColor: "var(--color-accent)", color: "var(--color-accent-text)" }}>R02</span>
         </At>
       </div>
       {/* playhead */}
-      <motion.div aria-hidden style={{ position: "absolute", left, top: 6, bottom: 34, width: 2, marginLeft: -1, background: "var(--color-accent)", borderRadius: 2 }}>
+      <motion.div aria-hidden style={{ position: "absolute", left, top: 6, height: 15, width: 2, marginLeft: -1, background: "var(--color-accent)", borderRadius: 2 }}>
         <span style={{ position: "absolute", top: -3, left: "50%", width: 10, height: 10, transform: "translateX(-50%) rotate(45deg)", background: "var(--color-accent)", borderRadius: 2 }} />
       </motion.div>
     </div>
@@ -242,8 +248,8 @@ export const ProductWindow: React.FC<{ p: P; variant?: "story" | "hero"; pAI?: P
         <span style={{ color: "var(--color-text-tertiary)", fontSize: 12 }} className="av-window-crumbs">Northwind <span aria-hidden>/</span> {springSpot.name}</span>
         <span style={{ marginLeft: "auto", position: "relative", display: "inline-flex", alignItems: "center", gap: 8 }}>
           <span style={{ position: "relative", width: 34, height: 22 }}>
-            <Cross p={p} points={[0.5, 0.53]} values={[1, 0]} style={{ position: "absolute", left: 0 }}><span className="av-badge av-badge-plain">R01</span></Cross>
-            <Cross p={p} points={[0.5, 0.53]} values={[0, 1]} style={{ position: "absolute", left: 0 }}><span className="av-badge av-badge-plain" style={{ color: "var(--color-accent-text)", borderColor: "var(--color-accent)" }}>R02</span></Cross>
+            <Cross p={p} points={[0.5, 0.53]} values={[1, 0]} style={{ position: "absolute", left: 0 }}><span className="av-badge av-badge-plain av-mono">R01</span></Cross>
+            <Cross p={p} points={[0.5, 0.53]} values={[0, 1]} style={{ position: "absolute", left: 0 }}><span className="av-badge av-badge-plain av-mono" style={{ color: "var(--color-accent-text)", borderColor: "var(--color-accent)" }}>R02</span></Cross>
           </span>
           <span style={{ position: "relative", width: 84, height: 22 }}>
             <Cross p={p} points={[0.9, 0.93]} values={[1, 0]} style={{ position: "absolute", right: 0 }}><span className="av-badge" data-status="in_review">In review</span></Cross>

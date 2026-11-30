@@ -362,6 +362,21 @@ textarea.av-input { resize: vertical; line-height: 1.5; }
 }
 
 .av-mono { font-family: var(--font-mono); font-feature-settings: "tnum"; }
+.av-review-marker {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--color-text-secondary);
+  background: var(--color-surface);
+}
+.av-review-marker[data-kind="annotation"] { border-radius: 2px; transform: rotate(45deg); }
+.av-review-marker[data-active="true"] {
+  background: var(--color-accent);
+  border-color: var(--color-bg);
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: 1px;
+}
 .av-eyebrow {
   font: 500 12px var(--font-mono);
   letter-spacing: 0.14em;

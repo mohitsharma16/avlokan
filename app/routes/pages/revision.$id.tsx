@@ -18,6 +18,107 @@ import VideoTimeline from "../components/AssetCard/VideoTimeline";
 import { formatRevisionLabel } from "../utils/revisionVersion";
 
 const pb = new PocketBase(import.meta.env.VITE_POCKETBASE_URL);
+const GUEST_SESSION_TTL_SECONDS = 8 * 60 * 60;
+const textEncoder = new TextEncoder();
+
+interface GuestSession {
+  revisionId: string;
+  shareLinkId: string;
+  email: string;
+  expires: number;
+}
+
+function getServerPocketBaseCredentials() {
+  const email = process.env.POCKETBASE_SUPERUSER_EMAIL || process.env.VITE_SUPERADMIN_EMAIL;
+  const password = process.env.POCKETBASE_SUPERUSER_PASSWORD || process.env.VITE_SUPERADMIN_PASSWORD;
+  if (!email || !password) {
+    throw new Error("PocketBase superuser credentials are not configured on the server.");
+  }
+  return { email, password };
+}
+
+function createServerPocketBase() {
+  getServerPocketBaseCredentials();
+  return new PocketBase(import.meta.env.VITE_POCKETBASE_URL);
+}
+
+async function authenticateServerPocketBase(serverPb: PocketBase) {
+  const { email, password } = getServerPocketBaseCredentials();
+  await serverPb.admins.authWithPassword(email, password, { requestKey: null });
+}
+
+function guestSessionSecret() {
+  return process.env.GUEST_SESSION_SECRET;
+}
+
+function encodeBase64Url(bytes: Uint8Array) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function decodeBase64Url(value: string) {
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(base64 + "=".repeat((4 - (base64.length % 4)) % 4));
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+async function guestSessionKey() {
+  const secret = guestSessionSecret();
+  if (!secret || secret.length < 32) {
+    throw new Error("GUEST_SESSION_SECRET must contain at least 32 characters and be configured on the server.");
+  }
+  return crypto.subtle.importKey(
+    "raw",
+    textEncoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"]
+  );
+}
+
+function guestCookieName(revisionId: string, shareLinkId: string) {
+  return `avlokan_guest_${revisionId}_${shareLinkId}`;
+}
+
+function readCookie(request: Request, name: string) {
+  const entry = request.headers.get("Cookie")?.split(";").map((part) => part.trim())
+    .find((part) => part.startsWith(`${name}=`));
+  return entry?.slice(name.length + 1);
+}
+
+async function signGuestSession(session: GuestSession) {
+  const payload = encodeBase64Url(textEncoder.encode(JSON.stringify(session)));
+  const signature = await crypto.subtle.sign("HMAC", await guestSessionKey(), textEncoder.encode(payload));
+  return `${payload}.${encodeBase64Url(new Uint8Array(signature))}`;
+}
+
+async function verifyGuestSession(value: string | undefined, expected: Pick<GuestSession, "revisionId" | "shareLinkId">) {
+  if (!value || value.length > 4096) return null;
+  try {
+    const [payload, encodedSignature, extra] = value.split(".");
+    if (!payload || !encodedSignature || extra !== undefined) return null;
+    const valid = await crypto.subtle.verify(
+      "HMAC",
+      await guestSessionKey(),
+      decodeBase64Url(encodedSignature),
+      textEncoder.encode(payload)
+    );
+    if (!valid) return null;
+
+    const session = JSON.parse(new TextDecoder().decode(decodeBase64Url(payload))) as GuestSession;
+    if (
+      session.revisionId !== expected.revisionId ||
+      session.shareLinkId !== expected.shareLinkId ||
+      !session.email ||
+      !Number.isFinite(session.expires) ||
+      Date.now() >= session.expires
+    ) return null;
+    return session;
+  } catch {
+    return null;
+  }
+}
 
 interface ActionData {
   errors?: {
@@ -47,14 +148,11 @@ export async function loader({
   let shareLink: ShareLink | null = null;
   if (token) {
     try {
-      await pb.admins.authWithPassword(
-        import.meta.env.VITE_SUPERADMIN_EMAIL,
-        import.meta.env.VITE_SUPERADMIN_PASSWORD,
-        { requestKey: null }
-      );
-      shareLink = await pb
+      const serverPb = createServerPocketBase();
+      await authenticateServerPocketBase(serverPb);
+      shareLink = await serverPb
         .collection("share_links")
-        .getFirstListItem<ShareLink>(pb.filter("token = {:token}", { token }), {
+        .getFirstListItem<ShareLink>(serverPb.filter("token = {:token}", { token }), {
           requestKey: null,
         });
     } catch (err) {
@@ -75,11 +173,25 @@ export async function loader({
   }
 
   try {
-    const revision = await pb
+    const serverPb = createServerPocketBase();
+    await authenticateServerPocketBase(serverPb);
+    const revision = await serverPb
       .collection("assets_revision")
       .getOne<Revision>(revisionId, { requestKey: null });
 
-    return { revision, comments: [], revisionId };
+    const guestSession = await verifyGuestSession(
+      readCookie(request, guestCookieName(revisionId, shareLink.id)),
+      { revisionId, shareLinkId: shareLink.id }
+    );
+
+    return {
+      revision,
+      comments: [],
+      revisionId,
+      shareToken: token,
+      isAuthorized: Boolean(guestSession),
+      reviewerName: guestSession?.email.split("@")[0] ?? null,
+    };
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {
       console.log("Fetch aborted, likely due to HMR. Ignoring.");
@@ -91,6 +203,7 @@ export async function loader({
 
 export async function action({
   request,
+  params,
 }: {
   request: Request;
   params: { id: string };
@@ -99,37 +212,54 @@ export async function action({
   const submissionType = formData.get("_action");
 
   if (submissionType === "authorize") {
-    const email = formData.get("email") as string;
-    if (!email || !email.includes("@")) {
+    const emailInput = formData.get("email");
+    const email = typeof emailInput === "string" ? emailInput.trim().toLowerCase() : "";
+    if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return { errors: { form: "Please enter a valid email address." } };
     }
-    try {
-      await pb.admins.authWithPassword(
-        import.meta.env.VITE_SUPERADMIN_EMAIL,
-        import.meta.env.VITE_SUPERADMIN_PASSWORD,
-        { requestKey: null }
-      );
 
-      try {
-        await pb
-          .collection("users")
-          .getFirstListItem(`email = "${email}"`, { requestKey: null });
-      } catch (e) {
-        const randomPassword = crypto.randomUUID();
-        await pb.collection("users").create(
-          {
-            email,
-            emailVisibility: false,
-            password: randomPassword,
-            passwordConfirm: randomPassword,
-          },
-          { requestKey: null }
-        );
+    const revisionId = params.id;
+    const tokenInput = formData.get("token");
+    const token = typeof tokenInput === "string" ? tokenInput : "";
+    if (!revisionId || !token) {
+      return { errors: { form: "This invitation is invalid or has expired." } };
+    }
+
+    try {
+      const serverPb = createServerPocketBase();
+      await authenticateServerPocketBase(serverPb);
+      const shareLink = await serverPb
+        .collection("share_links")
+        .getFirstListItem<ShareLink>(serverPb.filter("token = {:token}", { token }), { requestKey: null });
+
+      if (
+        shareLink.revisionId !== revisionId ||
+        !Number.isFinite(Number(shareLink.expires)) ||
+        Date.now() >= Number(shareLink.expires)
+      ) {
+        return { errors: { form: "This invitation is invalid or has expired." } };
       }
-      return { isAuthorized: true, userEmail: email };
+
+      const expires = Math.min(
+        Number(shareLink.expires),
+        Date.now() + GUEST_SESSION_TTL_SECONDS * 1000
+      );
+      const session = await signGuestSession({
+        revisionId,
+        shareLinkId: shareLink.id,
+        email,
+        expires,
+      });
+      const maxAge = Math.max(1, Math.floor((expires - Date.now()) / 1000));
+      const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+      const cookie = `${guestCookieName(revisionId, shareLink.id)}=${session}; HttpOnly; SameSite=Lax; Path=/revision/${encodeURIComponent(revisionId)}; Max-Age=${maxAge}${secure}`;
+
+      return new Response(JSON.stringify({ isAuthorized: true, userEmail: email }), {
+        headers: { "Content-Type": "application/json", "Set-Cookie": cookie },
+      });
     } catch (err) {
       console.error("Action Error - Authentication failed:", err);
-      return { errors: { form: "Authentication failed. Please try again." } };
+      return { errors: { form: "This invitation could not be verified. Please request a new link." } };
     }
   }
 
@@ -137,7 +267,11 @@ export async function action({
 }
 
 export default function RevisionViewer() {
-  const { revision } = useLoaderData() as LoaderData;
+  const { revision, shareToken, isAuthorized, reviewerName } = useLoaderData() as LoaderData & {
+    shareToken: string;
+    isAuthorized: boolean;
+    reviewerName: string | null;
+  };
   const actionData = useActionData() as ActionData | undefined;
   const navigation = useNavigation();
 
@@ -149,29 +283,6 @@ export default function RevisionViewer() {
   const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(null);
   const [previewReady, setPreviewReady] = useState(false);
   const revisionLabel = revision.versionNumber ? formatRevisionLabel(revision.versionNumber) : "Revision";
-
-  const [isAuthorized, setIsAuthorized] = useState(() => {
-    if (typeof window !== "undefined") {
-      return sessionStorage.getItem("isAuthorized") === "true";
-    }
-    return false;
-  });
-  const [reviewerName, setReviewerName] = useState<string | null>(() => {
-    if (typeof window !== "undefined") {
-      return sessionStorage.getItem("reviewerName");
-    }
-    return null;
-  });
-
-  useEffect(() => {
-    if (actionData?.isAuthorized && actionData.userEmail) {
-      const name = actionData.userEmail.split("@")[0];
-      setIsAuthorized(true);
-      setReviewerName(name);
-      sessionStorage.setItem("isAuthorized", "true");
-      sessionStorage.setItem("reviewerName", name);
-    }
-  }, [actionData]);
 
   // Reuse the same annotation hook from AssetCard
   const {
@@ -306,6 +417,7 @@ export default function RevisionViewer() {
           </p>
           <Form method="post">
             <input type="hidden" name="_action" value="authorize" />
+            <input type="hidden" name="token" value={shareToken} />
 
             {actionData?.errors?.form && (
               <div

@@ -448,6 +448,11 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
                         height: '100%',
                         zIndex: 10,
                         pointerEvents: isAnnotating ? 'auto' : 'none',
+                        outline: currentAnnotation?.id === activeAnnotationId
+                          ? '2px solid var(--color-accent)'
+                          : undefined,
+                        outlineOffset: -2,
+                        borderRadius: 4,
                       }}
                     >
                       <canvas ref={canvasRef} />

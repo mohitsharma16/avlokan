@@ -28,6 +28,9 @@ export function MediaCompare({ sides, onClose }: { sides: [ComparisonSide, Compa
             {media.type === "video" ? (
               <video src={media.url || undefined} controls controlsList="nodownload" playsInline
                 className="min-h-0 w-full flex-1 bg-black object-contain" />
+            ) : media.type === "audio" ? (
+              <audio src={media.url || undefined} controls controlsList="nodownload" preload="metadata"
+                aria-label={revision.title || "Audio playback"} className="mt-2 w-full" />
             ) : (
               <ImageSurface src={media.url} svg={media.type === "svg"} title={revision.title || "Revision"} />
             )}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type PocketBase from "pocketbase";
 import type { Annotation, Comment, ImagePoint, Revision, Task } from "../../types";
 import type { useTaskAssignments } from "../../hooks/useTaskAssignments";
@@ -18,8 +18,7 @@ interface ImageReviewProps {
 }
 
 export function ImageReview({ pb, revision, user, assignments }: ImageReviewProps) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const editor = useCommentEditor({ pb, revision, user, videoRef, showModal: true, timed: false });
+  const editor = useCommentEditor({ pb, revision, user, showModal: true, timed: false });
   const { fetchComments, attachDrawing, setImagePosition } = editor;
   const media = revisionMedia(pb, revision);
   const [annotations, setAnnotations] = useState<Annotation[]>([]);

@@ -13,6 +13,8 @@ import AnnotationToolbar from "./AnnotationToolbar";
 import CommentsPanel from "./CommentsPanel";
 import AIReviewPanel from "./AIReviewPanel";
 import VideoTimeline from "./VideoTimeline";
+import { DrawingOutline } from "./DrawingOutline";
+import { useFeedbackSelection } from "../../hooks/useFeedbackSelection";
 import KeyboardShortcutsHelp from "./KeyboardShortcutsHelp";
 import { generateShareLink } from "./utils";
 import { Badge, type Status } from "../design";
@@ -45,8 +47,6 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
   const [discussionOpen, setDiscussionOpen] = useState(false);
   const discussionId = React.useId();
   const [isResizing, setIsResizing] = useState(false);
-  const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
-  const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(null);
   const [showHelpOverlay, setShowHelpOverlay] = useState(false);
 
   // Snap-to-grid state
@@ -55,12 +55,54 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
   const [cursorPosition, setCursorPosition] = useState<{ x: number; y: number } | null>(null);
   const [shapeSize, setShapeSize] = useState<{ w: number; h: number } | null>(null);
 
+  // Comment editor hook
+  const {
+    comments,
+    commentText,
+    timestampPills,
+    showCommandPalette,
+    filteredCommands,
+    selectedCommandIndex,
+    timeRangeDuration,
+    setTimeRangeDuration,
+    handleEditorChange,
+    handleEditorMount,
+    handleSubmit,
+    executeCommand,
+    removePill,
+    drawingAttachment,
+    attachDrawing,
+    removeDrawingAttachment,
+    fetchComments,
+    // @Mentions
+    showMentionSuggestions,
+    filteredUsers,
+    selectedMentionIndex,
+    selectMention,
+    allUsers,
+    // Threading
+    replyingTo,
+    setReplyingTo,
+    cancelReply,
+    // Task assignment
+  } = useCommentEditor({
+    pb,
+    revision,
+    user,
+    videoRef,
+    showModal,
+  });
+
+  const { activeCommentId, activeAnnotationId, selectComment, selectDrawing, clearSelection } =
+    useFeedbackSelection(videoRef, comments, revision.id, showModal, true);
+
   // Annotation hook
   const {
     isAnnotating,
     annotationTool,
     setAnnotationTool,
     currentAnnotation,
+    selectedDrawingBounds,
     brushColor,
     setBrushColor,
     brushSize,
@@ -86,42 +128,7 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
     canvasRef,
     containerRef,
     showModal,
-  });
-
-  // Comment editor hook
-  const {
-    comments,
-    commentText,
-    timestampPills,
-    showCommandPalette,
-    filteredCommands,
-    selectedCommandIndex,
-    timeRangeDuration,
-    setTimeRangeDuration,
-    handleEditorChange,
-    handleEditorMount,
-    handleSubmit,
-    executeCommand,
-    removePill,
-    seekToTimestamp,
-    fetchComments,
-    // @Mentions
-    showMentionSuggestions,
-    filteredUsers,
-    selectedMentionIndex,
-    selectMention,
-    allUsers,
-    // Threading
-    replyingTo,
-    setReplyingTo,
-    cancelReply,
-    // Task assignment
-  } = useCommentEditor({
-    pb,
-    revision,
-    user,
-    videoRef,
-    showModal,
+    selectedAnnotationId: activeAnnotationId,
   });
 
   // Task assignments hook
@@ -193,55 +200,6 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
       fetchAnnotations();
     }
   }, [showModal, revision.id, pb]);
-
-  // Playback-synced comments: find the comment closest to current time
-  useEffect(() => {
-    if (!videoRef.current || !showModal) return;
-
-    const video = videoRef.current;
-
-    const parseTs = (ts: string): number => {
-      if (!ts) return -1;
-      const startTs = ts.includes("-") ? ts.split("-")[0] : ts;
-      const parts = startTs.trim().split(":").map(Number);
-      if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
-      if (parts.length === 2) return parts[0] * 60 + parts[1];
-      return parts[0] || 0;
-    };
-
-    const onTimeUpdate = () => {
-      const ct = video.currentTime;
-      let bestId: string | null = null;
-      let bestDist = Infinity;
-
-      for (const c of comments) {
-        if (!c.timestamp) continue;
-        const ts = parseTs(c.timestamp);
-        if (ts < 0) continue;
-        const dist = Math.abs(ct - ts);
-        if (dist < 2 && dist < bestDist) {
-          bestDist = dist;
-          bestId = c.id;
-        }
-      }
-
-      setActiveCommentId(bestId);
-    };
-
-    video.addEventListener("timeupdate", onTimeUpdate);
-    return () => video.removeEventListener("timeupdate", onTimeUpdate);
-  }, [showModal, comments]);
-
-  // Handle timeline marker click
-  const handleMarkerClick = useCallback(
-    (commentId: string, timestamp: number) => {
-      if (videoRef.current) {
-        videoRef.current.currentTime = timestamp;
-      }
-      setActiveCommentId(commentId);
-    },
-    [videoRef]
-  );
 
   // Keyboard shortcuts for annotation tools
   useEffect(() => {
@@ -448,14 +406,10 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
                         height: '100%',
                         zIndex: 10,
                         pointerEvents: isAnnotating ? 'auto' : 'none',
-                        outline: currentAnnotation?.id === activeAnnotationId
-                          ? '2px solid var(--color-accent)'
-                          : undefined,
-                        outlineOffset: -2,
-                        borderRadius: 4,
                       }}
                     >
                       <canvas ref={canvasRef} />
+                      <DrawingOutline bounds={selectedDrawingBounds} />
                     </div>
                   </>
                 )}
@@ -503,12 +457,15 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
                   comments={comments}
                   annotations={annotations}
                   activeCommentId={activeCommentId}
-                  activeAnnotationId={currentAnnotation?.id ?? activeAnnotationId ?? undefined}
-                  onMarkerClick={handleMarkerClick}
-                  onAnnotationClick={(id, timestamp) => {
-                    if (videoRef.current) videoRef.current.currentTime = timestamp;
-                    setActiveAnnotationId(id);
+                  activeAnnotationId={activeAnnotationId}
+                  onMarkerClick={comment => {
+                    setDiscussionOpen(true);
+                    selectComment(comment, annotations);
                   }}
+                  onAnnotationClick={drawing => {
+                    if (selectDrawing(drawing)) setDiscussionOpen(true);
+                  }}
+                  onScrub={clearSelection}
                 />
               </div>
             </div>
@@ -546,7 +503,11 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
                   timeRangeDuration={timeRangeDuration}
                   onTimeRangeDurationChange={setTimeRangeDuration}
                   onResizeStart={handleResizeStart}
-                  onSeekToTimestamp={seekToTimestamp}
+                  annotations={annotations}
+                  drawingAttachment={drawingAttachment}
+                  onAttachDrawing={attachDrawing}
+                  onRemoveDrawing={removeDrawingAttachment}
+                  onSelectComment={comment => selectComment(comment, annotations)}
                   onExecuteCommand={executeCommand}
                   onRemovePill={removePill}
                   onEditorChange={handleEditorChange}

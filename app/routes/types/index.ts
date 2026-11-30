@@ -45,6 +45,7 @@ export interface Comment {
   timestamp: string;
   text: string;
   revisionId: string;
+  annotationId?: string;
   parentId?: string;
   mentions?: string[];
   created: string;

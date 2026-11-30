@@ -21,6 +21,7 @@ import { useFeedbackSelection } from "../hooks/useFeedbackSelection";
 import { formatRevisionLabel } from "../utils/revisionVersion";
 import { ImageReview } from "../components/ImageReview/ImageReview";
 import { AudioReview } from "../components/AudioReview/AudioReview";
+import { ModelReview } from "../components/ModelReview/ModelReview";
 import { isStillImage, revisionMedia } from "../utils/revisionMedia";
 
 const pb = new PocketBase(import.meta.env.VITE_POCKETBASE_URL);
@@ -290,6 +291,7 @@ export default function RevisionViewer() {
   const media = revisionMedia(pb, revision);
   const isVideo = media.type === "video";
   const isAudio = media.type === "audio";
+  const isModel = media.type === "model";
   const reviewer = reviewerName ? { name: reviewerName, email: reviewerName } : null;
 
   // Reuse the same comment editor hook from AssetCard
@@ -507,6 +509,10 @@ export default function RevisionViewer() {
       {isAudio ? (
         <main className="flex min-h-0 flex-1">
           <AudioReview key={revision.id} pb={pb} revision={revision} user={reviewer} assignments={assignments} />
+        </main>
+      ) : isModel ? (
+        <main className="flex min-h-0 flex-1">
+          <ModelReview key={revision.id} pb={pb} revision={revision} user={reviewer} assignments={assignments} />
         </main>
       ) : !isVideo ? (
         <main className="flex min-h-0 flex-1">

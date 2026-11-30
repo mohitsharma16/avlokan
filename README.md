@@ -98,6 +98,11 @@ For MP3 and WAV reviews, also install
 before restarting PocketBase. Audio comments use the existing timestamp field
 for both the start and end of a range.
 
+For 3D model reviews, install `pb_migrations/1795512005_glb_viewpoints.js`
+and the updated typed media hook. Upload self-contained GLB 2.0 files.
+If export uses Draco or Basis/KTX2 compression, re-export with those options
+disabled. Viewpoint comments keep the camera position, orientation and target.
+
 ## Building for Production
 
 Create a production build:

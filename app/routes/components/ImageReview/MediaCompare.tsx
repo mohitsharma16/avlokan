@@ -3,6 +3,7 @@ import type { revisionMedia } from "../../utils/revisionMedia";
 import { formatRevisionLabel } from "../../utils/revisionVersion";
 import { useModalHistory } from "../../hooks/useModalHistory";
 import { ImageSurface } from "./ImageSurface";
+import { ModelPreview } from "../ModelReview/ModelPreview";
 
 interface ComparisonSide {
   revision: AssetRevision;
@@ -31,6 +32,8 @@ export function MediaCompare({ sides, onClose }: { sides: [ComparisonSide, Compa
             ) : media.type === "audio" ? (
               <audio src={media.url || undefined} controls controlsList="nodownload" preload="metadata"
                 aria-label={revision.title || "Audio playback"} className="mt-2 w-full" />
+            ) : media.type === "model" ? (
+              <ModelPreview src={media.url} title={revision.title || "Revision"} />
             ) : (
               <ImageSurface src={media.url} svg={media.type === "svg"} title={revision.title || "Revision"} />
             )}

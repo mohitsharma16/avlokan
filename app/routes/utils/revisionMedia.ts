@@ -11,6 +11,7 @@ const formats: { label: string; mediaType: MediaType; extensions: string[]; mime
   { label: "SVG", mediaType: "svg", extensions: ["svg"], mimes: ["image/svg+xml"] },
   { label: "MP3", mediaType: "audio", extensions: ["mp3"], mimes: ["audio/mpeg", "audio/mp3", "audio/x-mp3"] },
   { label: "WAV", mediaType: "audio", extensions: ["wav"], mimes: ["audio/wav", "audio/wave", "audio/x-wav", "audio/vnd.wave"] },
+  { label: "GLB", mediaType: "model", extensions: ["glb"], mimes: ["model/gltf-binary"] },
 ];
 
 export const revisionFileAccept = formats.flatMap(format => [

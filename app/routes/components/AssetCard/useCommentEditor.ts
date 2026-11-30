@@ -2,7 +2,7 @@ import { subscribeToRecords } from "../../utils/subscribeToRecords";
 import { useState, useRef, useCallback, useEffect } from "react";
 import type { OnMount } from "@monaco-editor/react";
 import type { RecordModel } from "pocketbase";
-import type { Annotation, Comment, ImagePoint, PBUser } from "../../types";
+import type { Annotation, Comment, ImagePoint, ModelViewpoint, PBUser } from "../../types";
 import { formatTime, type Command, type TimestampPill } from "./utils";
 import { formatFeedbackTime } from "../../utils/reviewFeedback";
 
@@ -30,6 +30,7 @@ export function useCommentEditor({
     const [timestampPills, setTimestampPills] = useState<TimestampPill[]>([]);
     const [attachedDrawing, setAttachedDrawing] = useState<Pick<Annotation, "id" | "revisionId" | "timestamp"> | null>(null);
     const [imagePosition, setImagePosition] = useState<ImagePoint | null>(null);
+    const [modelViewpoint, setModelViewpoint] = useState<ModelViewpoint | null>(null);
     const drawingAttachment = attachedDrawing?.revisionId === revision.id ? attachedDrawing : null;
     const [monacoInstance, setMonacoInstance] = useState<any>(null);
     const [showCommandPalette, setShowCommandPalette] = useState(false);
@@ -131,6 +132,11 @@ export function useCommentEditor({
         const timestamp = formatFeedbackTime(start) + (end === undefined ? "" : "-" + formatFeedbackTime(end));
         setAttachedDrawing(null);
         setTimestampPills([{ id: crypto.randomUUID(), text: `@${timestamp}`, timestamp }]);
+        editorRef.current?.focus();
+    };
+
+    const attachViewpoint = (viewpoint: ModelViewpoint) => {
+        setModelViewpoint(viewpoint);
         editorRef.current?.focus();
     };
 
@@ -342,6 +348,7 @@ export function useCommentEditor({
             };
             if (drawingAttachment) newComment.annotationId = drawingAttachment.id;
             if (!timed && imagePosition) newComment.imagePosition = imagePosition;
+            if (!timed && modelViewpoint) newComment.modelViewpoint = modelViewpoint;
 
             // Threading: set parentId if replying
             if (replyingTo) {
@@ -389,6 +396,7 @@ export function useCommentEditor({
             setTimestampPills([]);
             setAttachedDrawing(null);
             setImagePosition(null);
+            setModelViewpoint(null);
             setPendingMentions([]);
             setReplyingTo(null);
         } catch (error: any) {
@@ -591,6 +599,9 @@ export function useCommentEditor({
         drawingAttachment,
         imagePosition,
         setImagePosition,
+        modelViewpoint,
+        attachViewpoint,
+        removeViewpoint: () => setModelViewpoint(null),
         attachDrawing,
         removeDrawingAttachment: () => setAttachedDrawing(null),
         fetchComments,

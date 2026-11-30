@@ -32,6 +32,13 @@ Set `VITE_POCKETBASE_URL` in a local `.env` file before starting the app. For ex
 VITE_POCKETBASE_URL=http://127.0.0.1:8090
 ```
 
+Shared reviews also require the server-only `POCKETBASE_SUPERUSER_EMAIL`,
+`POCKETBASE_SUPERUSER_PASSWORD`, and `GUEST_SESSION_SECRET` variables. Generate a
+session secret with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`.
+Do not prefix these values with `VITE_`; the guest session secret must be at least
+32 characters. Existing guest sessions expire with their invitation and become
+invalid if the secret changes.
+
 For deployment, use a PocketBase URL reachable by both the browser and the application server. Vite embeds this public URL during the build. Rebuild the app when the URL changes.
 
 Start the development server with HMR:

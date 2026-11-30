@@ -4,6 +4,7 @@ import type { Comment, Annotation, PBUser, Task } from "../../types";
 import { formatTime, type Command, type TimestampPill } from "./utils";
 import MentionSuggestions from "./MentionSuggestions";
 import { useTheme } from "../../contexts/ThemeContext";
+import { linkedDrawing } from "../../utils/reviewFeedback";
 
 /** Monaco themes that match the Avlokan surfaces (transparent so the composer card shows through). */
 const defineMonacoThemes = (monaco: any) => {
@@ -15,6 +16,10 @@ interface CommentsPanelProps {
     comments: Comment[];
     isAnnotating?: boolean;
     currentAnnotation?: Annotation | null;
+    annotations: Annotation[];
+    drawingAttachment: Pick<Annotation, "id" | "timestamp"> | null;
+    onAttachDrawing: (drawing: Annotation) => void;
+    onRemoveDrawing: () => void;
     showCommandPalette: boolean;
     filteredCommands: Command[];
     selectedCommandIndex: number;
@@ -26,7 +31,7 @@ interface CommentsPanelProps {
     onTimeRangeDurationChange: (duration: number) => void;
     onClose?: () => void;
     onResizeStart?: (e: React.MouseEvent) => void;
-    onSeekToTimestamp: (ts: string) => void;
+    onSelectComment: (comment: Comment) => void;
     onExecuteCommand: (command: Command) => void;
     onRemovePill: (pillId: string) => void;
     onEditorChange: (value: string | undefined) => void;
@@ -176,7 +181,8 @@ function CommentItem({
     comment,
     isActive,
     activeCommentRef,
-    onSeekToTimestamp,
+    drawing,
+    onSelectComment,
     onReply,
     tasks,
     users,
@@ -188,7 +194,8 @@ function CommentItem({
     onAssignTask: CommentsPanelProps["onAssignTask"];
     isActive: boolean;
     activeCommentRef: React.RefObject<HTMLDivElement | null>;
-    onSeekToTimestamp: (ts: string) => void;
+    drawing?: Annotation;
+    onSelectComment: CommentsPanelProps["onSelectComment"];
     onReply?: (comment: Comment) => void;
     tasks?: Task[];
     onUpdateTaskStatus?: (taskId: string, status: Task["status"]) => void;
@@ -215,10 +222,12 @@ function CommentItem({
                     <span style={{ fontWeight: 600, color: "var(--text-primary)", fontSize: 13 }}>
                         {comment.name}
                     </span>
-                    {comment.timestamp && (
+                    {(comment.timestamp || drawing) && (
                         <button
-                            className="av-mono"
-                            onClick={() => onSeekToTimestamp(comment.timestamp)}
+                            type="button"
+                            className="av-mono focus-visible:outline-2"
+                            aria-current={isActive || undefined}
+                            onClick={() => onSelectComment(comment)}
                             style={{
                                 background: "var(--bg)",
                                 borderRadius: "999px",
@@ -237,9 +246,10 @@ function CommentItem({
                                 (e.currentTarget as HTMLButtonElement).style.color = "var(--text-secondary)";
                             }}
                         >
-                            {comment.timestamp}
+                            {drawing ? `Drawing at ${formatTime(drawing.timestamp)}` : comment.timestamp}
                         </button>
                     )}
+                    {isActive && <span className="av-eyebrow" style={{ fontSize: 9 }}>Selected</span>}
                 </div>
                 <span style={{ fontSize: 11, color: "var(--text-tertiary)" }}>
                     {new Date(comment.created).toLocaleString()}
@@ -303,6 +313,10 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
     comments,
     isAnnotating,
     currentAnnotation,
+    annotations,
+    drawingAttachment,
+    onAttachDrawing,
+    onRemoveDrawing,
     showCommandPalette,
     filteredCommands,
     selectedCommandIndex,
@@ -314,7 +328,7 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
     onTimeRangeDurationChange,
     onClose,
     onResizeStart,
-    onSeekToTimestamp,
+    onSelectComment,
     onExecuteCommand,
     onRemovePill,
     onEditorChange,
@@ -340,16 +354,27 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
     const [collapsedThreads, setCollapsedThreads] = useState<Set<string>>(
         new Set()
     );
+    const activeParentId = comments.find(comment => comment.id === activeCommentId)?.parentId;
+
+    useEffect(() => {
+        if (!activeParentId) return;
+        setCollapsedThreads(previous => {
+            if (!previous.has(activeParentId)) return previous;
+            const next = new Set(previous);
+            next.delete(activeParentId);
+            return next;
+        });
+    }, [activeCommentId, activeParentId]);
 
     // Auto-scroll to active comment
     useEffect(() => {
-        if (activeCommentId && activeCommentRef.current) {
+        if (activeCommentId && (!activeParentId || !collapsedThreads.has(activeParentId)) && activeCommentRef.current) {
             activeCommentRef.current.scrollIntoView({
                 behavior: "smooth",
                 block: "nearest",
             });
         }
-    }, [activeCommentId]);
+    }, [activeCommentId, activeParentId, collapsedThreads]);
 
     // Group comments into threads
     const topLevelComments = comments.filter((c) => !c.parentId);
@@ -444,7 +469,8 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
                                         comment={comment}
                                         isActive={isActive}
                                         activeCommentRef={activeCommentRef}
-                                        onSeekToTimestamp={onSeekToTimestamp}
+                                        drawing={linkedDrawing(comment, annotations)}
+                                        onSelectComment={onSelectComment}
                                         onReply={onReply}
                                         users={users}
                                         onAssignTask={onAssignTask}
@@ -496,9 +522,8 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
                                                             activeCommentRef={
                                                                 activeCommentRef
                                                             }
-                                                            onSeekToTimestamp={
-                                                                onSeekToTimestamp
-                                                            }
+                                                            drawing={linkedDrawing(reply, annotations)}
+                                                            onSelectComment={onSelectComment}
                                                             onReply={onReply}
                                                             users={users}
                                                             onAssignTask={onAssignTask}
@@ -615,7 +640,23 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
                         </div>
                     )}
 
-                    {timestampPills.length > 0 && (
+                    {drawingAttachment ? (
+                        <div className="mb-3 flex flex-wrap items-center gap-2">
+                            <span className="av-mono text-xs">Drawing attached at {formatTime(drawingAttachment.timestamp)}</span>
+                            <button type="button" className="av-btn av-btn-secondary av-btn-sm" onClick={onRemoveDrawing}>
+                                Remove drawing
+                            </button>
+                        </div>
+                    ) : (
+                        currentAnnotation && (
+                            <button type="button" className="av-btn av-btn-secondary av-btn-sm mb-3"
+                                onClick={() => onAttachDrawing(currentAnnotation)}>
+                                Attach drawing at {formatTime(currentAnnotation.timestamp)}
+                            </button>
+                        )
+                    )}
+
+                    {!drawingAttachment && timestampPills.length > 0 && (
                         <div className="flex flex-wrap gap-2 mb-3">
                             {timestampPills.map((pill) => (
                                 <div

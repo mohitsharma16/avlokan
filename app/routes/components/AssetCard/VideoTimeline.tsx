@@ -3,6 +3,7 @@ import type { Comment, Annotation } from "../../types";
 
 import { ReviewMarker } from "../ReviewMarker";
 import { formatTime } from "./utils";
+import { feedbackTime, linkedDrawing } from "../../utils/reviewFeedback";
 
 interface VideoTimelineProps {
     videoRef: React.RefObject<HTMLVideoElement | null>;
@@ -10,17 +11,9 @@ interface VideoTimelineProps {
     annotations: Annotation[];
     activeCommentId: string | null;
     activeAnnotationId?: string;
-    onMarkerClick: (commentId: string, timestamp: number) => void;
-    onAnnotationClick?: (annotationId: string, timestamp: number) => void;
-}
-
-function parseTimestamp(ts: string): number {
-    if (!ts) return -1;
-    const startTs = ts.includes("-") ? ts.split("-")[0] : ts;
-    const parts = startTs.trim().split(":").map(Number);
-    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
-    if (parts.length === 2) return parts[0] * 60 + parts[1];
-    return parts[0] || 0;
+    onMarkerClick: (comment: Comment) => void;
+    onAnnotationClick: (drawing: Annotation) => void;
+    onScrub: () => void;
 }
 
 const VideoTimeline: React.FC<VideoTimelineProps> = ({
@@ -31,6 +24,7 @@ const VideoTimeline: React.FC<VideoTimelineProps> = ({
     activeAnnotationId,
     onMarkerClick,
     onAnnotationClick,
+    onScrub,
 }) => {
     const trackRef = useRef<HTMLDivElement>(null);
     const [duration, setDuration] = useState(0);
@@ -45,12 +39,14 @@ const VideoTimeline: React.FC<VideoTimelineProps> = ({
 
         video.addEventListener("loadedmetadata", onMeta);
         video.addEventListener("timeupdate", onTime);
+        video.addEventListener("seeked", onTime);
         onMeta();
         onTime();
 
         return () => {
             video.removeEventListener("loadedmetadata", onMeta);
             video.removeEventListener("timeupdate", onTime);
+            video.removeEventListener("seeked", onTime);
         };
     }, [videoRef]);
 
@@ -78,6 +74,7 @@ const VideoTimeline: React.FC<VideoTimelineProps> = ({
 
     const onPointerDown = (e: React.PointerEvent) => {
         if (e.button !== 0 || !videoRef.current || duration === 0) return;
+        onScrub();
         e.currentTarget.setPointerCapture(e.pointerId);
         wasPlaying.current = !videoRef.current.paused;
         videoRef.current.pause();
@@ -97,6 +94,7 @@ const VideoTimeline: React.FC<VideoTimelineProps> = ({
         if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
             e.preventDefault();
             e.stopPropagation();
+            onScrub();
             const t = Math.max(0, Math.min(duration, (videoRef.current?.currentTime ?? 0) + (e.key === "ArrowRight" ? step : -step)));
             seek(t);
         }
@@ -104,21 +102,25 @@ const VideoTimeline: React.FC<VideoTimelineProps> = ({
 
     if (!Number.isFinite(duration) || duration <= 0) return null;
 
-    const commentMarkers = comments
-        .filter((c) => c.timestamp)
-        .map((c) => ({
+    const commentMarkers = comments.flatMap(comment => {
+        const drawing = linkedDrawing(comment, annotations);
+        const time = drawing?.timestamp ?? feedbackTime(comment.timestamp);
+        const text = comment.text || "";
+        return time === null ? [] : [{
             type: "comment" as const,
-            id: c.id,
-            time: parseTimestamp(c.timestamp),
-            label: `${c.name}: ${(c.text || "").slice(0, 40)}${(c.text || "").length > 40 ? "…" : ""}`,
-        }))
-        .filter((m) => m.time >= 0);
+            id: comment.id,
+            time,
+            label: `${drawing ? "Linked drawing · " : ""}${comment.name}: ${text.slice(0, 40)}${text.length > 40 ? "…" : ""}`,
+            select: () => onMarkerClick(comment),
+        }];
+    });
 
     const annotationMarkers = annotations.map((a) => ({
         type: "annotation" as const,
         id: a.id,
         time: a.timestamp,
         label: `Annotation by ${a.createdBy || "unknown"}`,
+        select: () => onAnnotationClick(a),
     }));
 
     const shown = scrubbing ? scrubTime : currentTime;
@@ -180,14 +182,10 @@ const VideoTimeline: React.FC<VideoTimelineProps> = ({
                 const label = `${comment ? "Comment" : "Annotation"} at ${formatTime(marker.time)} · ${marker.label}`;
                 return (
                     <button key={`${marker.type}-${marker.id}`} type="button"
-                        className="absolute z-10 grid h-6 w-6 -translate-x-1/2 place-items-center rounded focus-visible:outline-2"
+                        className={`absolute grid h-6 w-6 -translate-x-1/2 place-items-center rounded focus-visible:z-30 focus-visible:outline-2 ${active ? "z-20" : "z-10"}`}
                         style={{ left: `clamp(12px, ${marker.time / duration * 100}%, calc(100% - 12px))`, top: comment ? 0 : "50%" }}
                         title={label} aria-label={label} aria-current={active || undefined}
-                        onClick={() => {
-                            if (comment) onMarkerClick(marker.id, marker.time);
-                            else if (onAnnotationClick) onAnnotationClick(marker.id, marker.time);
-                            else seek(marker.time);
-                        }}>
+                        onClick={marker.select}>
                         <ReviewMarker kind={marker.type} active={active} />
                     </button>
                 );

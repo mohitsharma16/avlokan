@@ -2,7 +2,7 @@ import { subscribeToRecords } from "../../utils/subscribeToRecords";
 import { useState, useRef, useCallback, useEffect } from "react";
 import type { OnMount } from "@monaco-editor/react";
 import type { RecordModel } from "pocketbase";
-import type { Comment, PBUser } from "../../types";
+import type { Annotation, Comment, PBUser } from "../../types";
 import { formatTime, type Command, type TimestampPill } from "./utils";
 
 interface UseCommentEditorProps {
@@ -25,6 +25,8 @@ export function useCommentEditor({
     const [comments, setComments] = useState<Comment[]>([]);
     const [commentText, setCommentText] = useState("");
     const [timestampPills, setTimestampPills] = useState<TimestampPill[]>([]);
+    const [attachedDrawing, setAttachedDrawing] = useState<Pick<Annotation, "id" | "revisionId" | "timestamp"> | null>(null);
+    const drawingAttachment = attachedDrawing?.revisionId === revision.id ? attachedDrawing : null;
     const [monacoInstance, setMonacoInstance] = useState<any>(null);
     const [showCommandPalette, setShowCommandPalette] = useState(false);
     const [commandStartPos, setCommandStartPos] = useState(0);
@@ -115,9 +117,16 @@ export function useCommentEditor({
         return { id: crypto.randomUUID(), text: `@${timestamp}`, timestamp };
     };
 
+    const attachDrawing = (drawing: Annotation) => {
+        if (drawing.revisionId !== revision.id) return;
+        setAttachedDrawing(drawing);
+        editorRef.current?.focus();
+    };
+
     const commentAtCurrentTime = () => {
         if (!videoRef.current) return;
         videoRef.current.pause();
+        setAttachedDrawing(null);
         const pill = currentTimePill(videoRef.current.currentTime);
         setTimestampPills(prev => [pill, ...prev.filter(item => item.timestamp !== pill.timestamp)]);
         editorRef.current?.focus();
@@ -125,6 +134,7 @@ export function useCommentEditor({
 
     const insertCurrentTimeFrame = () => {
         if (videoRef.current && editorRef.current && monacoInstance) {
+            setAttachedDrawing(null);
             const editor = editorRef.current;
             const newPill = currentTimePill(videoRef.current.currentTime);
             setTimestampPills((prev) => [...prev, newPill]);
@@ -146,6 +156,7 @@ export function useCommentEditor({
 
     const insertTimeRange = () => {
         if (videoRef.current && editorRef.current && monacoInstance) {
+            setAttachedDrawing(null);
             const currentTime = videoRef.current.currentTime;
             const startTime = Math.max(0, currentTime);
             const endTime = currentTime + timeRangeDuration;
@@ -308,8 +319,9 @@ export function useCommentEditor({
         }
 
         try {
-            const capturedTimestamp =
-                timestampPills.length > 0 ? timestampPills[0].timestamp : "";
+            const capturedTimestamp = drawingAttachment
+                ? formatTime(drawingAttachment.timestamp)
+                : timestampPills[0]?.timestamp ?? "";
 
             const newComment: any = {
                 name: commenterName,
@@ -317,6 +329,7 @@ export function useCommentEditor({
                 text: commentText,
                 revisionId: revision.id,
             };
+            if (drawingAttachment) newComment.annotationId = drawingAttachment.id;
 
             // Threading: set parentId if replying
             if (replyingTo) {
@@ -362,29 +375,12 @@ export function useCommentEditor({
 
             setCommentText("");
             setTimestampPills([]);
+            setAttachedDrawing(null);
             setPendingMentions([]);
             setReplyingTo(null);
         } catch (error: any) {
             console.error("Error saving comment:", error);
             alert(`Failed to post comment. Error: ${error.message}`);
-        }
-    };
-
-    const parseTimestamp = (timestamp: string): number => {
-        const parts = timestamp.split(":").map(Number);
-        if (parts.length === 3)
-            return parts[0] * 3600 + parts[1] * 60 + parts[2];
-        if (parts.length === 2) return parts[0] * 60 + parts[1];
-        return parts[0] || 0;
-    };
-
-    const seekToTimestamp = (ts: string) => {
-        // Handle range format like "00:07-00:37" — seek to start time
-        const startTs = ts.includes("-") ? ts.split("-")[0] : ts;
-        const seconds = parseTimestamp(startTs.trim());
-        if (videoRef.current && !isNaN(seconds)) {
-            videoRef.current.currentTime = seconds;
-            videoRef.current.play();
         }
     };
 
@@ -578,7 +574,9 @@ export function useCommentEditor({
         handleSubmit,
         executeCommand,
         removePill,
-        seekToTimestamp,
+        drawingAttachment,
+        attachDrawing,
+        removeDrawingAttachment: () => setAttachedDrawing(null),
         fetchComments,
         setComments,
         // @Mentions

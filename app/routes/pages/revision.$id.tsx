@@ -7,6 +7,7 @@ import {
   useLoaderData,
   useNavigation,
 } from "react-router-dom";
+import { redirectDocument } from "react-router";
 import PocketBase from "pocketbase";
 import type { LoaderData, Revision, Comment, ShareLink } from "../types";
 import { useCommentEditor } from "../components/AssetCard/useCommentEditor";
@@ -15,6 +16,8 @@ import { useTaskAssignments } from "../hooks/useTaskAssignments";
 import CommentsPanel from "../components/AssetCard/CommentsPanel";
 import AnnotationToolbar from "../components/AssetCard/AnnotationToolbar";
 import VideoTimeline from "../components/AssetCard/VideoTimeline";
+import { DrawingOutline } from "../components/AssetCard/DrawingOutline";
+import { useFeedbackSelection } from "../hooks/useFeedbackSelection";
 import { formatRevisionLabel } from "../utils/revisionVersion";
 
 const pb = new PocketBase(import.meta.env.VITE_POCKETBASE_URL);
@@ -124,8 +127,6 @@ interface ActionData {
   errors?: {
     form?: string;
   };
-  isAuthorized?: boolean;
-  userEmail?: string;
 }
 
 export async function loader({
@@ -254,8 +255,10 @@ export async function action({
       const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
       const cookie = `${guestCookieName(revisionId, shareLink.id)}=${session}; HttpOnly; SameSite=Lax; Path=/revision/${encodeURIComponent(revisionId)}; Max-Age=${maxAge}${secure}`;
 
-      return new Response(JSON.stringify({ isAuthorized: true, userEmail: email }), {
-        headers: { "Content-Type": "application/json", "Set-Cookie": cookie },
+      const destination = `/revision/${encodeURIComponent(revisionId)}?${new URLSearchParams({ token })}`;
+      return redirectDocument(destination, {
+        status: 303,
+        headers: { "Set-Cookie": cookie },
       });
     } catch (err) {
       console.error("Action Error - Authentication failed:", err);
@@ -279,10 +282,50 @@ export default function RevisionViewer() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const discussionRef = useRef<HTMLDivElement>(null);
-  const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
-  const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(null);
   const [previewReady, setPreviewReady] = useState(false);
   const revisionLabel = revision.versionNumber ? formatRevisionLabel(revision.versionNumber) : "Revision";
+
+  // Reuse the same comment editor hook from AssetCard
+  const {
+    comments,
+    commentAtCurrentTime,
+    commentText,
+    timestampPills,
+    showCommandPalette,
+    filteredCommands,
+    selectedCommandIndex,
+    timeRangeDuration,
+    setTimeRangeDuration,
+    handleEditorChange,
+    handleEditorMount,
+    handleSubmit,
+    executeCommand,
+    removePill,
+    drawingAttachment,
+    attachDrawing,
+    removeDrawingAttachment,
+    fetchComments,
+    // @Mentions
+    showMentionSuggestions,
+    filteredUsers,
+    selectedMentionIndex,
+    selectMention,
+    allUsers,
+    // Threading
+    replyingTo,
+    setReplyingTo,
+    cancelReply,
+    // Task assignment
+  } = useCommentEditor({
+    pb,
+    revision,
+    user: reviewerName ? { name: reviewerName, email: reviewerName } : null,
+    videoRef,
+    showModal: isAuthorized,
+  });
+
+  const { activeCommentId, activeAnnotationId, selectComment, selectDrawing, clearSelection } =
+    useFeedbackSelection(videoRef, comments, revision.id, isAuthorized);
 
   // Reuse the same annotation hook from AssetCard
   const {
@@ -290,6 +333,7 @@ export default function RevisionViewer() {
     annotationTool,
     setAnnotationTool,
     currentAnnotation,
+    selectedDrawingBounds,
     annotations,
     brushColor,
     setBrushColor,
@@ -313,43 +357,7 @@ export default function RevisionViewer() {
     canvasRef,
     containerRef,
     showModal: isAuthorized,
-  });
-
-  // Reuse the same comment editor hook from AssetCard
-  const {
-    comments,
-    commentAtCurrentTime,
-    commentText,
-    timestampPills,
-    showCommandPalette,
-    filteredCommands,
-    selectedCommandIndex,
-    timeRangeDuration,
-    setTimeRangeDuration,
-    handleEditorChange,
-    handleEditorMount,
-    handleSubmit,
-    executeCommand,
-    removePill,
-    seekToTimestamp,
-    fetchComments,
-    // @Mentions
-    showMentionSuggestions,
-    filteredUsers,
-    selectedMentionIndex,
-    selectMention,
-    allUsers,
-    // Threading
-    replyingTo,
-    setReplyingTo,
-    cancelReply,
-    // Task assignment
-  } = useCommentEditor({
-    pb,
-    revision,
-    user: reviewerName ? { name: reviewerName, email: reviewerName } : null,
-    videoRef,
-    showModal: isAuthorized,
+    selectedAnnotationId: activeAnnotationId,
   });
 
   // Task assignments hook
@@ -516,14 +524,10 @@ export default function RevisionViewer() {
                       height: '100%',
                       zIndex: 10,
                       pointerEvents: isAnnotating ? 'auto' : 'none',
-                      outline: currentAnnotation?.id === activeAnnotationId
-                        ? '2px solid var(--color-accent)'
-                        : undefined,
-                      outlineOffset: -2,
-                      borderRadius: 4,
                     }}
                   >
                     <canvas ref={canvasRef} />
+                    <DrawingOutline bounds={selectedDrawingBounds} />
                   </div>
 
                   {/* Annotation Toolbar */}
@@ -573,15 +577,10 @@ export default function RevisionViewer() {
                 </div>
                 <div className="shrink-0 border-t border-(--color-border) p-3">
                 <VideoTimeline videoRef={videoRef} comments={comments} annotations={annotations}
-                  activeCommentId={activeCommentId} activeAnnotationId={currentAnnotation?.id ?? activeAnnotationId ?? undefined}
-                  onMarkerClick={(id, time) => {
-                    if (videoRef.current) videoRef.current.currentTime = time;
-                    setActiveCommentId(id);
-                  }}
-                  onAnnotationClick={(id, time) => {
-                    if (videoRef.current) videoRef.current.currentTime = time;
-                    setActiveAnnotationId(id);
-                  }} />
+                  activeCommentId={activeCommentId} activeAnnotationId={activeAnnotationId}
+                  onMarkerClick={comment => selectComment(comment, annotations)}
+                  onAnnotationClick={selectDrawing}
+                  onScrub={clearSelection} />
                 <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-3">
                   <p className="m-0 text-sm">Pause on a frame to leave feedback.</p>
                   <button type="button" className="av-btn av-btn-secondary av-btn-sm" onClick={() => {
@@ -616,7 +615,11 @@ export default function RevisionViewer() {
                 commentText={commentText}
                 timeRangeDuration={timeRangeDuration}
                 onTimeRangeDurationChange={setTimeRangeDuration}
-                onSeekToTimestamp={seekToTimestamp}
+                annotations={annotations}
+                drawingAttachment={drawingAttachment}
+                onAttachDrawing={attachDrawing}
+                onRemoveDrawing={removeDrawingAttachment}
+                onSelectComment={comment => selectComment(comment, annotations)}
                 onExecuteCommand={executeCommand}
                 onRemovePill={removePill}
                 onEditorChange={handleEditorChange}

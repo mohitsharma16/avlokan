@@ -52,6 +52,7 @@ export function useKeyboardShortcuts({
                     break;
 
                 case " ": // Space → play/pause
+                    if (target.closest("button, [role='button']")) return;
                     e.preventDefault();
                     if (videoRef.current) {
                         if (videoRef.current.paused) {

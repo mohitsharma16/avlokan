@@ -14,6 +14,7 @@ interface UseAnnotationsProps {
     canvasRef: React.RefObject<HTMLCanvasElement | null>;
     containerRef: React.RefObject<HTMLDivElement | null>;
     showModal: boolean;
+    selectedAnnotationId?: string;
 }
 
 export function useAnnotations({
@@ -24,6 +25,7 @@ export function useAnnotations({
     canvasRef,
     containerRef,
     showModal,
+    selectedAnnotationId,
 }: UseAnnotationsProps) {
     const fabricCanvasRef = useRef<Canvas | null>(null);
     const displayedKey = useRef<string | null>(null);
@@ -181,7 +183,7 @@ export function useAnnotations({
         const timestamp = editTime(video.currentTime);
         const canvasData = canvas.toJSON();
 
-        const existing = annotationAtTime(annotations, timestamp, true);
+        const existing = annotationAtTime(annotations, timestamp, true, selectedAnnotationId);
         const key = existing?.id ?? `draft-${frameKey(timestamp)}`;
         if (writing.current || pendingLoad.current || displayedKey.current !== key) return;
         writing.current = true;
@@ -205,13 +207,13 @@ export function useAnnotations({
         } finally {
             writing.current = false;
         }
-    }, [annotations, pb, revision.id, user, annotationDuration, videoRef, editTime]);
+    }, [annotations, pb, revision.id, user, annotationDuration, videoRef, editTime, selectedAnnotationId]);
 
     const loadAnnotationForTime = useCallback((time: number) => {
         const canvas = fabricCanvasRef.current;
         if (!canvas) return;
         if (isAnnotating) time = editTime(time);
-        const annotation = annotationAtTime(annotations, time, isAnnotating);
+        const annotation = annotationAtTime(annotations, time, isAnnotating, selectedAnnotationId);
         const key = annotation?.id ?? (isAnnotating ? `draft-${frameKey(time)}` : "playback");
         if (displayedKey.current === key) return;
 
@@ -239,7 +241,7 @@ export function useAnnotations({
         }).finally(() => {
             if (pendingLoad.current === controller) pendingLoad.current = null;
         });
-    }, [annotations, isAnnotating, syncUndoRedoState, editTime]);
+    }, [annotations, isAnnotating, syncUndoRedoState, editTime, selectedAnnotationId]);
 
     // Set up annotation tools
     const setupAnnotationTool = useCallback((tool: string) => {
@@ -530,7 +532,7 @@ export function useAnnotations({
         if (!canvas || !video || video.seeking || writing.current || pendingLoad.current) return;
         const time = editTime(video.currentTime);
         const frame = frameKey(time);
-        const existing = annotationAtTime(annotations, time, true);
+        const existing = annotationAtTime(annotations, time, true, selectedAnnotationId);
         const key = existing?.id ?? `draft-${frame}`;
         if (displayedKey.current !== key) return;
         writing.current = true;
@@ -553,7 +555,7 @@ export function useAnnotations({
         } finally {
             writing.current = false;
         }
-    }, [annotations, pb, videoRef, syncUndoRedoState, editTime]);
+    }, [annotations, pb, videoRef, syncUndoRedoState, editTime, selectedAnnotationId]);
 
     // Set up annotation tool when it changes
     useEffect(() => {
@@ -610,7 +612,11 @@ export function useAnnotations({
 
         handleTimeUpdate();
         video.addEventListener('timeupdate', handleTimeUpdate);
-        return () => video.removeEventListener('timeupdate', handleTimeUpdate);
+        video.addEventListener('seeked', handleTimeUpdate);
+        return () => {
+            video.removeEventListener('timeupdate', handleTimeUpdate);
+            video.removeEventListener('seeked', handleTimeUpdate);
+        };
     }, [showModal, videoRef, loadAnnotationForTime]);
 
     // Fetch annotations from PocketBase when modal opens
@@ -678,6 +684,13 @@ export function useAnnotations({
         }
     }, [isAnnotating, videoRef, syncUndoRedoState]);
 
+    const selectedDrawingObjects = !isAnnotating && selectedAnnotationId && currentAnnotation?.id === selectedAnnotationId
+        ? fabricCanvasRef.current?.getObjects()
+        : undefined;
+    const selectedDrawingBounds = selectedDrawingObjects?.length
+        ? selectedDrawingObjects.map(object => object.getBoundingRect())
+        : [];
+
     return {
         isAnnotating,
         setIsAnnotating,
@@ -685,6 +698,7 @@ export function useAnnotations({
         setAnnotationTool,
         annotations,
         currentAnnotation,
+        selectedDrawingBounds,
         brushColor,
         setBrushColor,
         brushSize,

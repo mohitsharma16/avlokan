@@ -4,6 +4,7 @@ import { useAuth } from "../contexts/AuthContext";
 import type { AssetRevision } from "../types";
 import { formatRevisionLabel } from "../utils/revisionVersion";
 import AssetCard from "./AssetCard/AssetCard";
+import { revisionMedia } from "../utils/revisionMedia";
 
 export interface ReviewLocation {
   clientId: string;
@@ -57,6 +58,7 @@ export default function ContinueReview({ location, refresh }: { location: Review
   if (!review) return null;
   const { revision, context, feedback } = review;
   const label = formatRevisionLabel(revision.versionNumber);
+  const media = revisionMedia(pb, revision);
 
   return (
     <section aria-label="Continue reviewing">
@@ -64,11 +66,12 @@ export default function ContinueReview({ location, refresh }: { location: Review
         onClick={() => setRequest("open")}>
         <span aria-hidden="true" className="av-mono relative grid aspect-video w-24 shrink-0 place-items-center overflow-hidden rounded-md bg-black text-white">
           {label}
-          {revision.thumbnail ? (
-            <img alt="" src={pb.files.getURL(revision, revision.thumbnail)} className="absolute inset-0 h-full w-full object-cover"
+          {revision.thumbnail || (media.type !== "video" && media.url) ? (
+            <img alt="" src={revision.thumbnail ? pb.files.getURL(revision, revision.thumbnail) : media.url} draggable={false}
+              className="absolute inset-0 h-full w-full object-contain"
               onError={e => { e.currentTarget.hidden = true; }} />
-          ) : revision.video && (
-            <video src={pb.files.getURL(revision, revision.video) + "#t=0.001"} muted playsInline preload="metadata"
+          ) : media.url && (
+            <video src={media.url + "#t=0.001"} muted playsInline preload="metadata"
               className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-0"
               onLoadedData={e => { e.currentTarget.style.opacity = "1"; }}
               onError={e => { e.currentTarget.style.opacity = "0"; }} />

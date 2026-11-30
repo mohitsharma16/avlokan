@@ -2,28 +2,14 @@ import React, { useRef, useState } from "react";
 import { useAuth } from "../../contexts/AuthContext";
 import { uploadRevision } from "../../services/uploadRevision";
 import { Modal } from "../design";
+import { ClientResponseError } from "pocketbase";
+import { revisionFileAccept, revisionFileFormat, revisionFormatList } from "../../utils/revisionMedia";
+import { validateStillImage } from "../../utils/imagePreview";
 
 interface RevisionFormProps {
   assetId: string;
   onClose: () => void;
   onSuccess: () => void;
-}
-
-const videoFormats = [
-  { label: "MP4", types: ["video/mp4"], extensions: [".mp4"] },
-  { label: "MOV", types: ["video/quicktime"], extensions: [".mov", ".qt"] },
-  { label: "MKV", types: ["video/x-matroska", "video/matroska"], extensions: [".mkv"] },
-];
-const acceptedFiles = videoFormats.flatMap(({ types, extensions }) => [...types, ...extensions]).join(",");
-const formatList = videoFormats.map(({ label }) => label).join(", ");
-
-function supportsVideo(file: File) {
-  const type = file.type.toLowerCase();
-  if (type && type !== "application/octet-stream") {
-    return videoFormats.some(format => format.types.includes(type));
-  }
-  const name = file.name.toLowerCase();
-  return videoFormats.some(format => format.extensions.some(extension => name.endsWith(extension)));
 }
 
 function formatBytes(bytes: number) {
@@ -35,44 +21,49 @@ const RevisionForm: React.FC<RevisionFormProps> = ({ assetId, onClose, onSuccess
   const { pb } = useAuth();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [video, setVideo] = useState<File | null>(null);
+  const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const pickFile = (file?: File | null) => {
-    if (!file) return;
-    if (!supportsVideo(file)) {
-      setVideo(null);
+  const pickFile = (files?: FileList | null) => {
+    if (!files?.length) return;
+    const selected = files[0];
+    if (files.length !== 1 || !revisionFileFormat(selected)) {
+      setFile(null);
       if (fileInput.current) fileInput.current.value = "";
-      setError(`Unsupported video format. Choose one of these formats: ${formatList}.`);
+      setError(files.length !== 1 ? "Choose one file per revision." : "Unsupported format. Choose " + revisionFormatList + ".");
       return;
     }
     setError(null);
-    setVideo(file);
+    setFile(selected);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title || !video || !assetId) return;
+    if (!title || !file || !assetId) return;
 
     setLoading(true);
     setError(null);
     try {
-      await uploadRevision(pb, assetId, title, description, video);
+      const format = revisionFileFormat(file);
+      if (format && format.mediaType !== "video") await validateStillImage(file, format.mediaType === "svg");
+      await uploadRevision(pb, assetId, title, description, file);
 
       onSuccess();
       onClose();
     } catch (err) {
       console.error("Revision upload failed", err);
-      setError("Upload failed. Check your connection and try again.");
+      const fieldError = err instanceof ClientResponseError ? err.response.data?.video?.message : null;
+      setError(typeof fieldError === "string" ? fieldError :
+        err instanceof Error && err.message ? err.message : "Upload failed. Check your connection and try again.");
     } finally {
       setLoading(false);
     }
   };
 
-  const canSubmit = !!title && !!video && !loading;
+  const canSubmit = !!title && !!file && !loading;
 
   return (
     <Modal open onClose={loading ? () => {} : onClose} title="New revision" maxWidth={520}>
@@ -83,33 +74,33 @@ const RevisionForm: React.FC<RevisionFormProps> = ({ assetId, onClose, onSuccess
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           {/* Drop zone */}
           <div>
-            <span className="av-label">Video</span>
+            <span className="av-label">Revision file</span>
             <div
-              role="button" tabIndex={0} aria-label="Choose a video file"
+              role="button" tabIndex={0} aria-label="Choose a revision file"
               onClick={() => fileInput.current?.click()}
               onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), fileInput.current?.click())}
               onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
               onDragLeave={() => setDragging(false)}
-              onDrop={(e) => { e.preventDefault(); setDragging(false); pickFile(e.dataTransfer.files?.[0]); }}
-              style={{ cursor: "pointer", padding: video ? "14px 16px" : "28px 16px", textAlign: video ? "left" : "center", borderRadius: "var(--av-radius-md)", border: `1.5px dashed ${dragging ? "var(--color-accent)" : "var(--color-border-strong)"}`, background: dragging ? "color-mix(in srgb, var(--color-accent) 7%, transparent)" : "var(--color-bg-secondary)", transition: "var(--transition)" }}
+              onDrop={(e) => { e.preventDefault(); setDragging(false); pickFile(e.dataTransfer.files); }}
+              style={{ cursor: "pointer", padding: file ? "14px 16px" : "28px 16px", textAlign: file ? "left" : "center", borderRadius: "var(--av-radius-md)", border: `1.5px dashed ${dragging ? "var(--color-accent)" : "var(--color-border-strong)"}`, background: dragging ? "color-mix(in srgb, var(--color-accent) 7%, transparent)" : "var(--color-bg-secondary)", transition: "var(--transition)" }}
             >
-              {video ? (
+              {file ? (
                 <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                   <span aria-hidden style={{ width: 36, height: 36, borderRadius: "var(--av-radius-sm)", background: "var(--color-bg-tertiary)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--color-accent-text)" }}>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M10 9.5v5l4.5-2.5z" /></svg>
                   </span>
                   <span style={{ minWidth: 0, flex: 1 }}>
-                    <span style={{ display: "block", fontSize: 14, fontWeight: 550, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{video.name}</span>
-                    <span className="av-mono" style={{ fontSize: 11, color: "var(--color-text-tertiary)" }}>{formatBytes(video.size)} · click to replace</span>
+                    <span style={{ display: "block", fontSize: 14, fontWeight: 550, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file.name}</span>
+                    <span className="av-mono" style={{ fontSize: 11, color: "var(--color-text-tertiary)" }}>{formatBytes(file.size)} · click to replace</span>
                   </span>
                 </div>
               ) : (
                 <>
-                  <p style={{ margin: 0, fontSize: 14, fontWeight: 550 }}>Drop a video here, or <span style={{ color: "var(--color-accent-text)" }}>browse</span></p>
-                  <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--color-text-tertiary)" }}>{formatList}</p>
+                  <p style={{ margin: 0, fontSize: 14, fontWeight: 550 }}>Drop a file here, or <span style={{ color: "var(--color-accent-text)" }}>browse</span></p>
+                  <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--color-text-tertiary)" }}>{revisionFormatList}</p>
                 </>
               )}
-              <input ref={fileInput} type="file" accept={acceptedFiles} required={!video} onChange={(e) => pickFile(e.target.files?.[0])} style={{ display: "none" }} />
+              <input ref={fileInput} type="file" accept={revisionFileAccept} required={!file} onChange={(e) => pickFile(e.target.files)} style={{ display: "none" }} />
             </div>
           </div>
 

@@ -21,14 +21,17 @@ export interface Asset {
   updated: string;
 }
 
-export interface AssetRevision {
-  id: string;
-  title: string;
-  description: string;
+export type MediaType = "video" | "image" | "svg";
+
+export interface ImagePoint {
+  x: number;
+  y: number;
+}
+
+export interface AssetRevision extends Revision {
   asset: string;
   versionNumber: number;
   thumbnail?: string;
-  video?: string;
   video_file?: string;
   created: string;
   updated: string;
@@ -46,6 +49,7 @@ export interface Comment {
   text: string;
   revisionId: string;
   annotationId?: string;
+  imagePosition?: ImagePoint | null;
   parentId?: string;
   mentions?: string[];
   created: string;
@@ -57,6 +61,7 @@ export interface Revision {
   title: string;
   description: string;
   video?: string;
+  mediaType?: MediaType;
 }
 
 export interface LoaderData {

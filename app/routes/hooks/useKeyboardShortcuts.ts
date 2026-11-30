@@ -23,7 +23,7 @@ export function useKeyboardShortcuts({
 }: UseKeyboardShortcutsProps) {
     const handleKeyDown = useCallback(
         (e: KeyboardEvent) => {
-            if (!isModalOpen) return;
+            if (!isModalOpen || e.defaultPrevented || (!videoRef.current && e.key !== "Escape")) return;
 
             const target = e.target as HTMLElement;
             const isInputActive =

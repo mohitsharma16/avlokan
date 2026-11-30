@@ -1,18 +1,21 @@
 import type PocketBase from "pocketbase";
 import { ClientResponseError } from "pocketbase";
+import { revisionFileFormat } from "../utils/revisionMedia";
 
 export async function uploadRevision(
   pb: PocketBase,
   asset: string,
   title: string,
   description: string,
-  video: File,
+  file: File,
 ) {
+  const format = revisionFileFormat(file);
+  if (!format) throw new Error("Choose a supported revision file with the correct extension.");
   // Keep the operation ID across a retry or reload in this tab. A confirmed
   // upload clears it, so intentionally uploading the same file again is valid.
   const key = JSON.stringify([
     "avlokan:revision-upload", pb.baseURL, pb.authStore.record?.id, asset,
-    title, description, video.name, video.size, video.lastModified,
+    title, description, file.name, file.size, file.lastModified,
   ]);
   const revisions = pb.collection("assets_revision");
   let id = sessionStorage.getItem(key);
@@ -36,7 +39,8 @@ export async function uploadRevision(
   form.set("asset", asset);
   form.set("title", title);
   form.set("description", description);
-  form.set("video", video);
+  form.set("mediaType", format.mediaType);
+  form.set("video", file);
   await revisions.create(form);
   sessionStorage.removeItem(key);
 }

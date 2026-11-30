@@ -18,12 +18,14 @@ import { useFeedbackSelection } from "../../hooks/useFeedbackSelection";
 import KeyboardShortcutsHelp from "./KeyboardShortcutsHelp";
 import { generateShareLink } from "./utils";
 import { Badge, type Status } from "../design";
+import { ImageReview } from "../ImageReview/ImageReview";
+import { revisionMedia } from "../../utils/revisionMedia";
 
 const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, onClose, initiallyOpen = false }) => {
   const { user, pb } = useAuth();
-  const videoUrl = revision.video
-    ? pb.files.getURL(revision, revision.video)
-    : "";
+  const media = revisionMedia(pb, revision);
+  const isVideo = media.type === "video";
+  const videoUrl = isVideo ? media.url : "";
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -90,11 +92,11 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
     revision,
     user,
     videoRef,
-    showModal,
+    showModal: showModal && isVideo,
   });
 
   const { activeCommentId, activeAnnotationId, selectComment, selectDrawing, clearSelection } =
-    useFeedbackSelection(videoRef, comments, revision.id, showModal, true);
+    useFeedbackSelection(videoRef, comments, revision.id, showModal && isVideo, true);
 
   // Annotation hook
   const {
@@ -127,15 +129,16 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
     videoRef,
     canvasRef,
     containerRef,
-    showModal,
+    showModal: showModal && isVideo,
     selectedAnnotationId: activeAnnotationId,
   });
 
   // Task assignments hook
-  const { tasks, createTask, updateTaskStatus } = useTaskAssignments({
+  const assignments = useTaskAssignments({
     pb,
     revisionId: showModal ? revision.id : "",
   });
+  const { tasks, createTask, updateTaskStatus } = assignments;
 
   // Zoom hook
   const {
@@ -195,11 +198,11 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
 
   // Fetch comments and annotations when modal opens
   useEffect(() => {
-    if (showModal) {
+    if (showModal && isVideo) {
       fetchComments();
       fetchAnnotations();
     }
-  }, [showModal, revision.id, pb]);
+  }, [showModal, isVideo, revision.id, pb]);
 
   // Keyboard shortcuts for annotation tools
   useEffect(() => {
@@ -316,6 +319,9 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
               onClick={(e) => e.stopPropagation()}
             />
           )}
+          {!isVideo && media.url && (
+            <img alt="" src={media.url} loading="lazy" draggable={false} className="h-full w-full object-contain" />
+          )}
           <span className="av-badge av-badge-plain av-mono" style={{ position: "absolute", top: 10, left: 10, background: "rgba(9,9,11,0.72)", color: "#F5F5F4", borderColor: "rgba(255,255,255,0.16)", backdropFilter: "blur(6px)", pointerEvents: "none" }}>
             {formatRevisionLabel(revision.versionNumber)}
           </span>
@@ -374,15 +380,17 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
 
             <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
               <button onClick={handleShareClick} className="av-btn av-btn-secondary av-btn-sm">Share</button>
-              <button onClick={toggleAnnotating} className={`av-btn av-btn-sm ${isAnnotating ? "av-btn-danger" : "av-btn-primary"}`} aria-pressed={isAnnotating}>
+              {isVideo && <button onClick={toggleAnnotating} className={`av-btn av-btn-sm ${isAnnotating ? "av-btn-danger" : "av-btn-primary"}`} aria-pressed={isAnnotating}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
                   {isAnnotating ? <path d="M6 18L18 6M6 6l12 12" /> : <path d="M4 20l4-1 10.5-10.5a2.1 2.1 0 00-3-3L5 16l-1 4z" />}
                 </svg>
                 {isAnnotating ? "Exit annotation" : "Annotate"}
-              </button>
+              </button>}
             </div>
           </header>
 
+          {!isVideo ? <ImageReview key={revision.id} pb={pb} revision={revision}
+            user={user ? { name: user.name, email: user.email } : null} assignments={assignments} /> : (
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-visible">
             {/* ── Left: frame + docked timeline ── */}
             <div className="av-review-player relative flex min-w-0 flex-none flex-col md:flex-1">
@@ -536,6 +544,7 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
               </div>
             </div>
           </div>
+          )}
         </div>
       )}
 

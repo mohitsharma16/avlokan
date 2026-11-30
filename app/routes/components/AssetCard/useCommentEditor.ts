@@ -2,7 +2,7 @@ import { subscribeToRecords } from "../../utils/subscribeToRecords";
 import { useState, useRef, useCallback, useEffect } from "react";
 import type { OnMount } from "@monaco-editor/react";
 import type { RecordModel } from "pocketbase";
-import type { Annotation, Comment, PBUser } from "../../types";
+import type { Annotation, Comment, ImagePoint, PBUser } from "../../types";
 import { formatTime, type Command, type TimestampPill } from "./utils";
 
 interface UseCommentEditorProps {
@@ -11,6 +11,7 @@ interface UseCommentEditorProps {
     user: any;
     videoRef: React.RefObject<HTMLVideoElement | null>;
     showModal: boolean;
+    timed?: boolean;
 }
 
 export function useCommentEditor({
@@ -19,6 +20,7 @@ export function useCommentEditor({
     user,
     videoRef,
     showModal,
+    timed = true,
 }: UseCommentEditorProps) {
     const editorRef = useRef<any>(null);
 
@@ -26,6 +28,7 @@ export function useCommentEditor({
     const [commentText, setCommentText] = useState("");
     const [timestampPills, setTimestampPills] = useState<TimestampPill[]>([]);
     const [attachedDrawing, setAttachedDrawing] = useState<Pick<Annotation, "id" | "revisionId" | "timestamp"> | null>(null);
+    const [imagePosition, setImagePosition] = useState<ImagePoint | null>(null);
     const drawingAttachment = attachedDrawing?.revisionId === revision.id ? attachedDrawing : null;
     const [monacoInstance, setMonacoInstance] = useState<any>(null);
     const [showCommandPalette, setShowCommandPalette] = useState(false);
@@ -187,7 +190,7 @@ export function useCommentEditor({
         }
     };
 
-    const commands: Command[] = [
+    const commands: Command[] = timed ? [
         {
             id: "current-time",
             label: "⏱ Current Timestamp",
@@ -201,7 +204,7 @@ export function useCommentEditor({
             description: `Insert a ${timeRangeDuration}-second range starting from current time`,
             action: insertTimeRange,
         },
-    ];
+    ] : [];
 
     const hideCommandPalette = () => {
         setShowCommandPalette(false);
@@ -319,7 +322,7 @@ export function useCommentEditor({
         }
 
         try {
-            const capturedTimestamp = drawingAttachment
+            const capturedTimestamp = !timed ? "" : drawingAttachment
                 ? formatTime(drawingAttachment.timestamp)
                 : timestampPills[0]?.timestamp ?? "";
 
@@ -330,6 +333,7 @@ export function useCommentEditor({
                 revisionId: revision.id,
             };
             if (drawingAttachment) newComment.annotationId = drawingAttachment.id;
+            if (!timed && imagePosition) newComment.imagePosition = imagePosition;
 
             // Threading: set parentId if replying
             if (replyingTo) {
@@ -376,6 +380,7 @@ export function useCommentEditor({
             setCommentText("");
             setTimestampPills([]);
             setAttachedDrawing(null);
+            setImagePosition(null);
             setPendingMentions([]);
             setReplyingTo(null);
         } catch (error: any) {
@@ -575,6 +580,8 @@ export function useCommentEditor({
         executeCommand,
         removePill,
         drawingAttachment,
+        imagePosition,
+        setImagePosition,
         attachDrawing,
         removeDrawingAttachment: () => setAttachedDrawing(null),
         fetchComments,

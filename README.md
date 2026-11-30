@@ -79,6 +79,20 @@ To verify concurrent uploads and retry recovery, set `POCKETBASE_BIN` to the
 PocketBase executable and run `node --test tests/revision-uploads.test.mjs`.
 The test starts a disposable database on a local port.
 
+### Typed revisions
+
+Back up PocketBase and pause uploads before installing
+`pb_migrations/1795512003_typed_revision_media.js` and
+`pb_hooks/typed_revision_media.pb.js` in the backend's migration and hook
+directories. Keep the existing revision version hook installed. Run
+`pocketbase migrate up`, then restart PocketBase with the hooks before deploying
+the app. The migration tags existing revisions as video and keeps their file
+names and share URLs. The new hook validates the uploaded format and sandboxes
+direct SVG file responses. SVG files can use internal styles and embedded
+resources. Export SVG files with external assets embedded for the review preview.
+
+The migration cannot be rolled back while still-image revisions exist.
+
 ## Building for Production
 
 Create a production build:

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Editor } from "@monaco-editor/react";
-import type { Comment, Annotation, PBUser, Task } from "../../types";
+import type { Comment, Annotation, ImagePoint, PBUser, Task } from "../../types";
 import { formatTime, type Command, type TimestampPill } from "./utils";
 import MentionSuggestions from "./MentionSuggestions";
 import { useTheme } from "../../contexts/ThemeContext";
@@ -18,6 +18,9 @@ interface CommentsPanelProps {
     currentAnnotation?: Annotation | null;
     annotations: Annotation[];
     drawingAttachment: Pick<Annotation, "id" | "timestamp"> | null;
+    timed?: boolean;
+    imagePosition?: ImagePoint | null;
+    onRemovePin?: () => void;
     onAttachDrawing: (drawing: Annotation) => void;
     onRemoveDrawing: () => void;
     showCommandPalette: boolean;
@@ -182,6 +185,7 @@ function CommentItem({
     isActive,
     activeCommentRef,
     drawing,
+    timed,
     onSelectComment,
     onReply,
     tasks,
@@ -195,6 +199,7 @@ function CommentItem({
     isActive: boolean;
     activeCommentRef: React.RefObject<HTMLDivElement | null>;
     drawing?: Annotation;
+    timed: boolean;
     onSelectComment: CommentsPanelProps["onSelectComment"];
     onReply?: (comment: Comment) => void;
     tasks?: Task[];
@@ -222,7 +227,7 @@ function CommentItem({
                     <span style={{ fontWeight: 600, color: "var(--text-primary)", fontSize: 13 }}>
                         {comment.name}
                     </span>
-                    {(comment.timestamp || drawing) && (
+                    {(comment.timestamp || comment.imagePosition || drawing) && (
                         <button
                             type="button"
                             className="av-mono focus-visible:outline-2"
@@ -246,7 +251,9 @@ function CommentItem({
                                 (e.currentTarget as HTMLButtonElement).style.color = "var(--text-secondary)";
                             }}
                         >
-                            {drawing ? `Drawing at ${formatTime(drawing.timestamp)}` : comment.timestamp}
+                            {timed
+                                ? (drawing ? `Drawing at ${formatTime(drawing.timestamp)}` : comment.timestamp)
+                                : (drawing ? "Show drawing" : "Show pin")}
                         </button>
                     )}
                     {isActive && <span className="av-eyebrow" style={{ fontSize: 9 }}>Selected</span>}
@@ -315,6 +322,9 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
     currentAnnotation,
     annotations,
     drawingAttachment,
+    timed = true,
+    imagePosition,
+    onRemovePin,
     onAttachDrawing,
     onRemoveDrawing,
     showCommandPalette,
@@ -470,6 +480,7 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
                                         isActive={isActive}
                                         activeCommentRef={activeCommentRef}
                                         drawing={linkedDrawing(comment, annotations)}
+                                        timed={timed}
                                         onSelectComment={onSelectComment}
                                         onReply={onReply}
                                         users={users}
@@ -523,6 +534,7 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
                                                                 activeCommentRef
                                                             }
                                                             drawing={linkedDrawing(reply, annotations)}
+                                                            timed={timed}
                                                             onSelectComment={onSelectComment}
                                                             onReply={onReply}
                                                             users={users}
@@ -640,15 +652,24 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
                         </div>
                     )}
 
+                    {imagePosition && (
+                        <div className="mb-3 flex flex-wrap items-center gap-2">
+                            <span className="av-mono text-xs">Pin attached</span>
+                            <button type="button" className="av-btn av-btn-secondary av-btn-sm" onClick={onRemovePin}>
+                                Remove pin
+                            </button>
+                        </div>
+                    )}
+
                     {drawingAttachment ? (
                         <div className="mb-3 flex flex-wrap items-center gap-2">
-                            <span className="av-mono text-xs">Drawing attached at {formatTime(drawingAttachment.timestamp)}</span>
+                            <span className="av-mono text-xs">{timed ? `Drawing attached at ${formatTime(drawingAttachment.timestamp)}` : "Drawing attached"}</span>
                             <button type="button" className="av-btn av-btn-secondary av-btn-sm" onClick={onRemoveDrawing}>
                                 Remove drawing
                             </button>
                         </div>
                     ) : (
-                        currentAnnotation && (
+                        timed && currentAnnotation && (
                             <button type="button" className="av-btn av-btn-secondary av-btn-sm mb-3"
                                 onClick={() => onAttachDrawing(currentAnnotation)}>
                                 Attach drawing at {formatTime(currentAnnotation.timestamp)}
@@ -656,7 +677,7 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
                         )
                     )}
 
-                    {!drawingAttachment && timestampPills.length > 0 && (
+                    {timed && !drawingAttachment && timestampPills.length > 0 && (
                         <div className="flex flex-wrap gap-2 mb-3">
                             {timestampPills.map((pill) => (
                                 <div
@@ -730,7 +751,7 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
                             />
                             {!commentText && (
                                 <div aria-hidden style={{ position: "absolute", top: 10, left: 14, pointerEvents: "none", fontSize: 13.5, color: "var(--color-text-tertiary)" }}>
-                                    {replyingTo ? `Reply to ${replyingTo.name}…` : "Leave feedback on this moment…"}
+                                    {replyingTo ? `Reply to ${replyingTo.name}…` : timed ? "Leave feedback on this moment…" : "Leave feedback on this image…"}
                                 </div>
                             )}
                         </div>
@@ -738,10 +759,10 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
                         {/* Footer: hints + range + submit */}
                         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "8px 10px", borderTop: "1px solid var(--color-border)", background: "var(--color-bg-secondary)" }}>
                             <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, color: "var(--color-text-tertiary)" }}>
-                                <kbd className="av-kbd">$</kbd> commands
+                                {timed && <><kbd className="av-kbd">$</kbd> commands</>}
                                 <kbd className="av-kbd" style={{ marginLeft: 6 }}>@</kbd> mention
                             </span>
-                            <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 4 }} role="group" aria-label="Timestamp range">
+                            {timed && <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 4 }} role="group" aria-label="Timestamp range">
                                 <span className="av-eyebrow" style={{ fontSize: 9.5, marginRight: 2 }}>Range</span>
                                 {[10, 30, 60, 120].map((d) => (
                                     <button
@@ -768,7 +789,7 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
                                     className="av-mono"
                                     style={{ width: 46, height: 22, padding: "0 4px", fontSize: 10.5, textAlign: "center", border: "1px solid var(--color-border)", borderRadius: 6, background: "var(--color-surface)", color: "var(--color-text-primary)" }}
                                 />
-                            </span>
+                            </span>}
                         </div>
                     </div>
 

@@ -100,7 +100,10 @@ async function authorizeRevision(request: Request, revisionId: string) {
     try {
         // Use the reviewer's token so PocketBase collection rules decide whether
         // this account can access the requested revision.
-        await userPb.collection("assets_revision").getOne(revisionId, { requestKey: null });
+        const revision = await userPb.collection("assets_revision").getOne(revisionId, { requestKey: null });
+        if (revision.mediaType && revision.mediaType !== "video") {
+            return { error: jsonResponse({ error: "Frame analysis is available for video revisions." }, 422) };
+        }
     } catch {
         return { error: jsonResponse({ error: "You do not have access to this revision." }, 403) };
     }

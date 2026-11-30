@@ -9,6 +9,8 @@ import Header from "../components/Header/Header";
 import RevisionForm from "../components/RevisionForm/RevisionForm";
 import { Modal } from "../components/design";
 import RevisionCompare from "../components/RevisionCompare/RevisionCompare";
+import { MediaCompare } from "../components/ImageReview/MediaCompare";
+import { revisionMedia } from "../utils/revisionMedia";
 import AssetTimeline from "../components/AssetTimeline/AssetTimeline";
 import { useAuth } from "../contexts/AuthContext";
 
@@ -481,13 +483,20 @@ function Workspace({ storageKey }: { storageKey: string }) {
         const revA = revisions.find((r) => r.id === selectedForCompare[0]);
         const revB = revisions.find((r) => r.id === selectedForCompare[1]);
         if (!revA || !revB) return null;
+        const mediaA = revisionMedia(pb, revA);
+        const mediaB = revisionMedia(pb, revB);
+        const closeComparison = () => { setShowComparison(false); setCompareMode(false); setSelectedForCompare([]); };
+        if (mediaA.type !== "video" || mediaB.type !== "video") {
+          return <MediaCompare sides={[{ revision: revA, media: mediaA }, { revision: revB, media: mediaB }]}
+            onClose={closeComparison} />;
+        }
         return (
           <RevisionCompare
             revisionA={revA}
             revisionB={revB}
-            videoUrlA={revA.video ? pb.files.getURL(revA, revA.video) : ""}
-            videoUrlB={revB.video ? pb.files.getURL(revB, revB.video) : ""}
-            onClose={() => { setShowComparison(false); setCompareMode(false); setSelectedForCompare([]); }}
+            videoUrlA={mediaA.url}
+            videoUrlB={mediaB.url}
+            onClose={closeComparison}
           />
         );
       })()}

@@ -19,6 +19,8 @@ import VideoTimeline from "../components/AssetCard/VideoTimeline";
 import { DrawingOutline } from "../components/AssetCard/DrawingOutline";
 import { useFeedbackSelection } from "../hooks/useFeedbackSelection";
 import { formatRevisionLabel } from "../utils/revisionVersion";
+import { ImageReview } from "../components/ImageReview/ImageReview";
+import { revisionMedia } from "../utils/revisionMedia";
 
 const pb = new PocketBase(import.meta.env.VITE_POCKETBASE_URL);
 const GUEST_SESSION_TTL_SECONDS = 8 * 60 * 60;
@@ -284,6 +286,9 @@ export default function RevisionViewer() {
   const discussionRef = useRef<HTMLDivElement>(null);
   const [previewReady, setPreviewReady] = useState(false);
   const revisionLabel = revision.versionNumber ? formatRevisionLabel(revision.versionNumber) : "Revision";
+  const media = revisionMedia(pb, revision);
+  const isVideo = media.type === "video";
+  const reviewer = reviewerName ? { name: reviewerName, email: reviewerName } : null;
 
   // Reuse the same comment editor hook from AssetCard
   const {
@@ -319,13 +324,13 @@ export default function RevisionViewer() {
   } = useCommentEditor({
     pb,
     revision,
-    user: reviewerName ? { name: reviewerName, email: reviewerName } : null,
+    user: reviewer,
     videoRef,
-    showModal: isAuthorized,
+    showModal: isAuthorized && isVideo,
   });
 
   const { activeCommentId, activeAnnotationId, selectComment, selectDrawing, clearSelection } =
-    useFeedbackSelection(videoRef, comments, revision.id, isAuthorized);
+    useFeedbackSelection(videoRef, comments, revision.id, isAuthorized && isVideo);
 
   // Reuse the same annotation hook from AssetCard
   const {
@@ -352,27 +357,28 @@ export default function RevisionViewer() {
   } = useAnnotations({
     pb,
     revision,
-    user: reviewerName ? { name: reviewerName, email: reviewerName } : null,
+    user: reviewer,
     videoRef,
     canvasRef,
     containerRef,
-    showModal: isAuthorized,
+    showModal: isAuthorized && isVideo,
     selectedAnnotationId: activeAnnotationId,
   });
 
   // Task assignments hook
-  const { tasks, createTask, updateTaskStatus } = useTaskAssignments({
+  const assignments = useTaskAssignments({
     pb,
-    revisionId: revision.id,
+    revisionId: isAuthorized ? revision.id : "",
   });
+  const { tasks, createTask, updateTaskStatus } = assignments;
 
   // Fetch comments and annotations when authorized
   useEffect(() => {
-    if (isAuthorized && revision.id) {
+    if (isAuthorized && isVideo && revision.id) {
       fetchComments();
       fetchAnnotations();
     }
-  }, [isAuthorized, revision.id]);
+  }, [isAuthorized, isVideo, revision.id]);
 
   if (!isAuthorized) {
     return (
@@ -405,10 +411,10 @@ export default function RevisionViewer() {
           </span>
           <div className="relative my-4 grid aspect-video place-items-center overflow-hidden rounded-md bg-black">
             <span className="av-mono text-white">{revisionLabel}</span>
-            {revision.video && (
+            {isVideo && media.url && (
               <video
                 key={revision.id}
-                src={pb.files.getURL(revision, revision.video) + "#t=0.001"}
+                src={media.url + "#t=0.001"}
                 muted playsInline preload="metadata" aria-hidden="true"
                 className="absolute inset-0 h-full w-full object-contain"
                 style={{ opacity: previewReady ? 1 : 0 }}
@@ -416,12 +422,16 @@ export default function RevisionViewer() {
                 onError={() => setPreviewReady(false)}
               />
             )}
+            {!isVideo && media.url && (
+              <img alt="" src={media.url} draggable={false} className="absolute inset-0 h-full w-full object-contain"
+                onError={event => { event.currentTarget.hidden = true; }} />
+            )}
           </div>
           <h1 style={{ fontSize: 22, fontWeight: 700, margin: "8px 0 4px" }}>
             {revision.title || "Untitled revision"}
           </h1>
           <p style={{ fontSize: 13.5, color: "var(--text-secondary)", margin: "0 0 20px" }}>
-            Enter your email to review this cut. The part before @ appears beside your feedback.
+            Enter your email to review this revision. The part before @ appears beside your feedback.
           </p>
           <Form method="post">
             <input type="hidden" name="_action" value="authorize" />
@@ -492,9 +502,13 @@ export default function RevisionViewer() {
         </div>
       </header>
 
-      <main className="mx-auto flex min-h-0 w-full flex-1 flex-col gap-4 overflow-y-auto p-3 lg:flex-row lg:overflow-hidden lg:p-4">
+      {!isVideo ? (
+        <main className="flex min-h-0 flex-1">
+          <ImageReview key={revision.id} pb={pb} revision={revision} user={reviewer} assignments={assignments} />
+        </main>
+      ) : <main className="mx-auto flex min-h-0 w-full flex-1 flex-col gap-4 overflow-y-auto p-3 lg:flex-row lg:overflow-hidden lg:p-4">
           <div className="flex min-h-0 min-w-0 flex-col lg:flex-[2]">
-            {revision.video && (
+            {media.url && (
               <div
                 className="relative flex min-h-0 flex-1 flex-col"
                 style={{
@@ -508,7 +522,7 @@ export default function RevisionViewer() {
                   <video
                     ref={videoRef}
                     playsInline
-                    src={pb.files.getURL(revision, revision.video)}
+                    src={media.url}
                     controls
                     controlsList="nodownload"
                     disablePictureInPicture
@@ -643,7 +657,7 @@ export default function RevisionViewer() {
               />
             </div>
           </div>
-      </main>
+      </main>}
     </div>
   );
 }

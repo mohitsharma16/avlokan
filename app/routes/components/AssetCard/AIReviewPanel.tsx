@@ -1,11 +1,13 @@
 import React, { useState, useCallback } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useAIReview } from "../../hooks/useAIReview";
+import { useAuth } from "../../contexts/AuthContext";
 import type { AIFinding } from "../../services/aiReviewService";
 import { EASE } from "../motion/motionVariants";
 
 interface AIReviewPanelProps {
     videoRef: React.RefObject<HTMLVideoElement | null>;
+    revisionId: string;
 }
 
 const CATEGORY_LABEL: Record<string, string> = {
@@ -29,7 +31,8 @@ const chevron = (open: boolean) => (
 
 // ── Main Panel ────────────────────────────────────────────────────────────────
 
-const AIReviewPanel: React.FC<AIReviewPanelProps> = ({ videoRef }) => {
+const AIReviewPanel: React.FC<AIReviewPanelProps> = ({ videoRef, revisionId }) => {
+    const { pb } = useAuth();
     const { state, analyzeFrame } = useAIReview();
     const { status, result, error } = state;
 
@@ -39,8 +42,8 @@ const AIReviewPanel: React.FC<AIReviewPanelProps> = ({ videoRef }) => {
 
     const handleAnalyze = useCallback(async (): Promise<void> => {
         if (status === "analyzing") return;
-        await analyzeFrame(videoRef.current);
-    }, [videoRef, status, analyzeFrame]);
+        await analyzeFrame(videoRef.current, revisionId, pb.authStore.token);
+    }, [videoRef, revisionId, pb, status, analyzeFrame]);
 
     const toggleCategory = (cat: string) => {
         setExpandedCategories((prev) => {

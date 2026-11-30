@@ -352,9 +352,9 @@ export default function RevisionViewer() {
   }
 
   return (
-    <div style={{ minHeight: "100svh", background: "var(--bg)", fontFamily: "var(--font-sans)" }}>
-      <div style={{ background: "var(--bg-elevated)", borderBottom: "1px solid var(--border)" }}>
-        <div style={{ maxWidth: 1280, margin: "0 auto", padding: "20px 24px" }}>
+    <div className="flex h-[100svh] min-h-0 flex-col overflow-hidden bg-(--color-bg)" style={{ fontFamily: "var(--font-sans)" }}>
+      <header className="shrink-0 border-b border-(--color-border) bg-(--color-bg-secondary)">
+        <div className="mx-auto w-full px-4 py-3 sm:px-6">
           <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: "-0.01em", color: "var(--color-accent-text)" }}>
             Avlokan
           </span>
@@ -370,30 +370,30 @@ export default function RevisionViewer() {
             />
           )}
         </div>
-      </div>
+      </header>
 
-      <div style={{ maxWidth: 1280, margin: "0 auto", padding: "24px" }}>
-        <div className="flex flex-col lg:flex-row lg:gap-6">
-          <div className="lg:w-2/3">
+      <main className="mx-auto flex min-h-0 w-full flex-1 flex-col gap-4 overflow-y-auto p-3 lg:flex-row lg:overflow-hidden lg:p-4">
+          <div className="flex min-h-0 min-w-0 flex-col lg:flex-[2]">
             {revision.video && (
               <div
-                className="sticky top-6"
+                className="relative flex min-h-0 flex-1 flex-col"
                 style={{
-                  background: "var(--bg-elevated)",
-                  border: "1px solid var(--border)",
-                  borderRadius: "var(--radius-lg)",
-                  boxShadow: "var(--shadow-card)",
-                  padding: 8,
+                  background: "var(--color-bg-secondary)",
+                  border: "1px solid var(--color-border)",
+                  borderRadius: "var(--av-radius-lg)",
+                  overflow: "hidden",
                 }}
               >
-                <div className="relative" ref={containerRef}>
+                <div className="relative min-h-0 flex-1 bg-black" ref={containerRef}>
                   <video
                     ref={videoRef}
                     playsInline
                     src={pb.files.getURL(revision, revision.video)}
                     controls
-                    className="w-full rounded-md"
-                    style={{ position: 'relative', zIndex: 1 }}
+                    controlsList="nodownload"
+                    disablePictureInPicture
+                    className="absolute inset-0 h-full w-full object-contain"
+                    style={{ position: 'relative', zIndex: 1, maxHeight: "100%" }}
                   />
                   <div
                     style={{
@@ -437,7 +437,7 @@ export default function RevisionViewer() {
                   {/* Annotation Toggle Button */}
                   <button
                     onClick={toggleAnnotating}
-                    className="absolute top-4 right-4 z-20"
+                    className="absolute right-4 top-4 z-20"
                     style={{
                       display: "inline-flex",
                       alignItems: "center",
@@ -459,6 +459,7 @@ export default function RevisionViewer() {
                     {isAnnotating ? 'Exit Annotation' : 'Annotate'}
                   </button>
                 </div>
+                <div className="shrink-0 border-t border-(--color-border) p-3">
                 <VideoTimeline videoRef={videoRef} comments={comments} annotations={annotations}
                   activeCommentId={activeCommentId} activeAnnotationId={currentAnnotation?.id ?? activeAnnotationId ?? undefined}
                   onMarkerClick={(id, time) => {
@@ -476,11 +477,12 @@ export default function RevisionViewer() {
                     commentAtCurrentTime();
                   }}>Comment at this time</button>
                 </div>
+                </div>
               </div>
             )}
           </div>
 
-          <div ref={discussionRef} className="lg:w-1/3 mt-6 lg:mt-0">
+          <div ref={discussionRef} className="flex min-h-[24rem] min-w-0 flex-col lg:min-h-0 lg:flex-1">
             <div
               style={{
                 background: "var(--bg-elevated)",
@@ -526,8 +528,7 @@ export default function RevisionViewer() {
               />
             </div>
           </div>
-        </div>
-      </div>
+      </main>
     </div>
   );
 }

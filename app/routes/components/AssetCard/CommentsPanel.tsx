@@ -19,6 +19,7 @@ interface CommentsPanelProps {
     annotations: Annotation[];
     drawingAttachment: Pick<Annotation, "id" | "timestamp"> | null;
     timed?: boolean;
+    showRangePresets?: boolean;
     imagePosition?: ImagePoint | null;
     onRemovePin?: () => void;
     onAttachDrawing: (drawing: Annotation) => void;
@@ -323,6 +324,7 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
     annotations,
     drawingAttachment,
     timed = true,
+    showRangePresets = timed,
     imagePosition,
     onRemovePin,
     onAttachDrawing,
@@ -762,7 +764,7 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
                                 {timed && <><kbd className="av-kbd">$</kbd> commands</>}
                                 <kbd className="av-kbd" style={{ marginLeft: 6 }}>@</kbd> mention
                             </span>
-                            {timed && <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 4 }} role="group" aria-label="Timestamp range">
+                            {showRangePresets && <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 4 }} role="group" aria-label="Timestamp range">
                                 <span className="av-eyebrow" style={{ fontSize: 9.5, marginRight: 2 }}>Range</span>
                                 {[10, 30, 60, 120].map((d) => (
                                     <button

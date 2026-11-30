@@ -20,7 +20,8 @@ import { DrawingOutline } from "../components/AssetCard/DrawingOutline";
 import { useFeedbackSelection } from "../hooks/useFeedbackSelection";
 import { formatRevisionLabel } from "../utils/revisionVersion";
 import { ImageReview } from "../components/ImageReview/ImageReview";
-import { revisionMedia } from "../utils/revisionMedia";
+import { AudioReview } from "../components/AudioReview/AudioReview";
+import { isStillImage, revisionMedia } from "../utils/revisionMedia";
 
 const pb = new PocketBase(import.meta.env.VITE_POCKETBASE_URL);
 const GUEST_SESSION_TTL_SECONDS = 8 * 60 * 60;
@@ -288,6 +289,7 @@ export default function RevisionViewer() {
   const revisionLabel = revision.versionNumber ? formatRevisionLabel(revision.versionNumber) : "Revision";
   const media = revisionMedia(pb, revision);
   const isVideo = media.type === "video";
+  const isAudio = media.type === "audio";
   const reviewer = reviewerName ? { name: reviewerName, email: reviewerName } : null;
 
   // Reuse the same comment editor hook from AssetCard
@@ -325,7 +327,7 @@ export default function RevisionViewer() {
     pb,
     revision,
     user: reviewer,
-    videoRef,
+    mediaRef: videoRef,
     showModal: isAuthorized && isVideo,
   });
 
@@ -422,7 +424,7 @@ export default function RevisionViewer() {
                 onError={() => setPreviewReady(false)}
               />
             )}
-            {!isVideo && media.url && (
+            {isStillImage(media.type) && media.url && (
               <img alt="" src={media.url} draggable={false} className="absolute inset-0 h-full w-full object-contain"
                 onError={event => { event.currentTarget.hidden = true; }} />
             )}
@@ -502,7 +504,11 @@ export default function RevisionViewer() {
         </div>
       </header>
 
-      {!isVideo ? (
+      {isAudio ? (
+        <main className="flex min-h-0 flex-1">
+          <AudioReview key={revision.id} pb={pb} revision={revision} user={reviewer} assignments={assignments} />
+        </main>
+      ) : !isVideo ? (
         <main className="flex min-h-0 flex-1">
           <ImageReview key={revision.id} pb={pb} revision={revision} user={reviewer} assignments={assignments} />
         </main>

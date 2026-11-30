@@ -21,7 +21,7 @@ export interface Asset {
   updated: string;
 }
 
-export type MediaType = "video" | "image" | "svg";
+export type MediaType = "video" | "image" | "svg" | "audio";
 
 export interface ImagePoint {
   x: number;

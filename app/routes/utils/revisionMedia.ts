@@ -9,6 +9,8 @@ const formats: { label: string; mediaType: MediaType; extensions: string[]; mime
   { label: "JPEG", mediaType: "image", extensions: ["jpg", "jpeg"], mimes: ["image/jpeg"] },
   { label: "WebP", mediaType: "image", extensions: ["webp"], mimes: ["image/webp"] },
   { label: "SVG", mediaType: "svg", extensions: ["svg"], mimes: ["image/svg+xml"] },
+  { label: "MP3", mediaType: "audio", extensions: ["mp3"], mimes: ["audio/mpeg", "audio/mp3", "audio/x-mp3"] },
+  { label: "WAV", mediaType: "audio", extensions: ["wav"], mimes: ["audio/wav", "audio/wave", "audio/x-wav", "audio/vnd.wave"] },
 ];
 
 export const revisionFileAccept = formats.flatMap(format => [
@@ -16,6 +18,10 @@ export const revisionFileAccept = formats.flatMap(format => [
   ...format.mimes,
 ]).join(",");
 export const revisionFormatList = formats.map(format => format.label).join(", ");
+
+export function isStillImage(type: MediaType) {
+  return type === "image" || type === "svg";
+}
 
 export function revisionFileFormat(file: Pick<File, "name" | "type">) {
   const extension = file.name.toLowerCase().split(".").pop();

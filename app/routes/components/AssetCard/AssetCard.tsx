@@ -19,13 +19,16 @@ import KeyboardShortcutsHelp from "./KeyboardShortcutsHelp";
 import { generateShareLink } from "./utils";
 import { Badge, type Status } from "../design";
 import { ImageReview } from "../ImageReview/ImageReview";
-import { revisionMedia } from "../../utils/revisionMedia";
+import { AudioReview } from "../AudioReview/AudioReview";
+import { isStillImage, revisionMedia } from "../../utils/revisionMedia";
 
 const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, onClose, initiallyOpen = false }) => {
   const { user, pb } = useAuth();
   const media = revisionMedia(pb, revision);
   const isVideo = media.type === "video";
+  const isAudio = media.type === "audio";
   const videoUrl = isVideo ? media.url : "";
+  const reviewer = user ? { name: user.name, email: user.email } : null;
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -91,7 +94,7 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
     pb,
     revision,
     user,
-    videoRef,
+    mediaRef: videoRef,
     showModal: showModal && isVideo,
   });
 
@@ -319,9 +322,10 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
               onClick={(e) => e.stopPropagation()}
             />
           )}
-          {!isVideo && media.url && (
+          {isStillImage(media.type) && media.url && (
             <img alt="" src={media.url} loading="lazy" draggable={false} className="h-full w-full object-contain" />
           )}
+          {isAudio && <span className="absolute inset-0 grid place-items-center av-eyebrow">Audio</span>}
           <span className="av-badge av-badge-plain av-mono" style={{ position: "absolute", top: 10, left: 10, background: "rgba(9,9,11,0.72)", color: "#F5F5F4", borderColor: "rgba(255,255,255,0.16)", backdropFilter: "blur(6px)", pointerEvents: "none" }}>
             {formatRevisionLabel(revision.versionNumber)}
           </span>
@@ -389,8 +393,8 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
             </div>
           </header>
 
-          {!isVideo ? <ImageReview key={revision.id} pb={pb} revision={revision}
-            user={user ? { name: user.name, email: user.email } : null} assignments={assignments} /> : (
+          {isAudio ? <AudioReview key={revision.id} pb={pb} revision={revision} user={reviewer} assignments={assignments} />
+            : !isVideo ? <ImageReview key={revision.id} pb={pb} revision={revision} user={reviewer} assignments={assignments} /> : (
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-visible">
             {/* ── Left: frame + docked timeline ── */}
             <div className="av-review-player relative flex min-w-0 flex-none flex-col md:flex-1">

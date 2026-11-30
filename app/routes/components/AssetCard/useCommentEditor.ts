@@ -4,12 +4,13 @@ import type { OnMount } from "@monaco-editor/react";
 import type { RecordModel } from "pocketbase";
 import type { Annotation, Comment, ImagePoint, PBUser } from "../../types";
 import { formatTime, type Command, type TimestampPill } from "./utils";
+import { formatFeedbackTime } from "../../utils/reviewFeedback";
 
 interface UseCommentEditorProps {
     pb: any;
     revision: any;
     user: any;
-    videoRef: React.RefObject<HTMLVideoElement | null>;
+    mediaRef?: React.RefObject<HTMLMediaElement | null>;
     showModal: boolean;
     timed?: boolean;
 }
@@ -18,7 +19,7 @@ export function useCommentEditor({
     pb,
     revision,
     user,
-    videoRef,
+    mediaRef,
     showModal,
     timed = true,
 }: UseCommentEditorProps) {
@@ -126,20 +127,27 @@ export function useCommentEditor({
         editorRef.current?.focus();
     };
 
-    const commentAtCurrentTime = () => {
-        if (!videoRef.current) return;
-        videoRef.current.pause();
+    const attachMediaTime = (start: number, end?: number) => {
+        const timestamp = formatFeedbackTime(start) + (end === undefined ? "" : "-" + formatFeedbackTime(end));
         setAttachedDrawing(null);
-        const pill = currentTimePill(videoRef.current.currentTime);
+        setTimestampPills([{ id: crypto.randomUUID(), text: `@${timestamp}`, timestamp }]);
+        editorRef.current?.focus();
+    };
+
+    const commentAtCurrentTime = () => {
+        if (!mediaRef?.current) return;
+        mediaRef.current.pause();
+        setAttachedDrawing(null);
+        const pill = currentTimePill(mediaRef.current.currentTime);
         setTimestampPills(prev => [pill, ...prev.filter(item => item.timestamp !== pill.timestamp)]);
         editorRef.current?.focus();
     };
 
     const insertCurrentTimeFrame = () => {
-        if (videoRef.current && editorRef.current && monacoInstance) {
+        if (mediaRef?.current && editorRef.current && monacoInstance) {
             setAttachedDrawing(null);
             const editor = editorRef.current;
-            const newPill = currentTimePill(videoRef.current.currentTime);
+            const newPill = currentTimePill(mediaRef.current.currentTime);
             setTimestampPills((prev) => [...prev, newPill]);
 
             const position = editor.getPosition();
@@ -158,11 +166,11 @@ export function useCommentEditor({
     };
 
     const insertTimeRange = () => {
-        if (videoRef.current && editorRef.current && monacoInstance) {
+        if (mediaRef?.current && editorRef.current && monacoInstance) {
             setAttachedDrawing(null);
-            const currentTime = videoRef.current.currentTime;
+            const currentTime = mediaRef.current.currentTime;
             const startTime = Math.max(0, currentTime);
-            const endTime = currentTime + timeRangeDuration;
+            const endTime = Math.min(currentTime + timeRangeDuration, mediaRef.current.duration || Infinity);
 
             const startFormatted = formatTime(startTime);
             const endFormatted = formatTime(endTime);
@@ -566,6 +574,7 @@ export function useCommentEditor({
 
     return {
         commentAtCurrentTime,
+        attachMediaTime,
         comments,
         commentText,
         timestampPills,

@@ -93,6 +93,11 @@ resources. Export SVG files with external assets embedded for the review preview
 
 The migration cannot be rolled back while still-image revisions exist.
 
+For MP3 and WAV reviews, also install
+`pb_migrations/1795512004_audio_revisions.js` and the updated typed media hook
+before restarting PocketBase. Audio comments use the existing timestamp field
+for both the start and end of a range.
+
 ## Building for Production
 
 Create a production build:

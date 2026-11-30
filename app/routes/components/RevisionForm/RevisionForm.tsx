@@ -3,7 +3,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { uploadRevision } from "../../services/uploadRevision";
 import { Modal } from "../design";
 import { ClientResponseError } from "pocketbase";
-import { revisionFileAccept, revisionFileFormat, revisionFormatList } from "../../utils/revisionMedia";
+import { isStillImage, revisionFileAccept, revisionFileFormat, revisionFormatList } from "../../utils/revisionMedia";
 import { validateStillImage } from "../../utils/imagePreview";
 
 interface RevisionFormProps {
@@ -48,7 +48,7 @@ const RevisionForm: React.FC<RevisionFormProps> = ({ assetId, onClose, onSuccess
     setError(null);
     try {
       const format = revisionFileFormat(file);
-      if (format && format.mediaType !== "video") await validateStillImage(file, format.mediaType === "svg");
+      if (format && isStillImage(format.mediaType)) await validateStillImage(file, format.mediaType === "svg");
       await uploadRevision(pb, assetId, title, description, file);
 
       onSuccess();

@@ -28,11 +28,13 @@ onRecordValidate((event) => {
       jpeg: ["image", ["image/jpeg"]],
       webp: ["image", ["image/webp"]],
       svg: ["svg", ["image/svg+xml"]],
+      mp3: ["audio", ["audio/mpeg", "audio/mp3", "audio/x-mp3"]],
+      wav: ["audio", ["audio/wav", "audio/wave", "audio/x-wav", "audio/vnd.wave"]],
     };
     const format = Object.prototype.hasOwnProperty.call(formats, extension) ? formats[extension] : null;
     if (!format || (originalType && originalType !== format[0]) ||
         (record.getString("mediaType") && record.getString("mediaType") !== format[0])) {
-      throw new BadRequestError("Choose a video, PNG, JPEG, WebP or SVG file matching the revision type.");
+      throw new BadRequestError("Choose a supported video, image, MP3 or WAV file matching the revision type.");
     }
     const storedField = record.collection().fields.getByName("video");
     const uploadLimit = storedField.maxSize || 5 * 1024 * 1024;

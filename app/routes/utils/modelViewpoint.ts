@@ -1,8 +1,12 @@
-import type { ModelViewpoint } from "../types";
+import type { ModelSurfacePoint, ModelViewpoint } from "../types";
 
-function coordinates(value: unknown, length: number): value is number[] {
+function coordinates(value: unknown, length: number, maxMagnitude = 10000): value is number[] {
   return Array.isArray(value) && value.length === length &&
-    value.every(number => typeof number === "number" && Number.isFinite(number) && Math.abs(number) < 10000);
+    value.every(number => typeof number === "number" && Number.isFinite(number) && Math.abs(number) < maxMagnitude);
+}
+
+export function isModelSurfacePoint(value: unknown): value is ModelSurfacePoint {
+  return coordinates(value, 3, 1e12);
 }
 
 export function isModelViewpoint(value: unknown): value is ModelViewpoint {

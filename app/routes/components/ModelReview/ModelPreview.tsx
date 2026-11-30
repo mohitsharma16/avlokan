@@ -1,15 +1,28 @@
 import { lazy, Suspense } from "react";
-import type { ModelViewpoint } from "../../types";
+import type { ModelSurfacePoint, ModelViewpoint } from "../../types";
 
 export interface ViewpointControls {
   capture: () => ModelViewpoint;
   restore: (viewpoint: ModelViewpoint) => void;
 }
 
+export interface ModelSurfacePin {
+  id: string;
+  point: ModelSurfacePoint;
+  number?: number;
+  label: string;
+  selected?: boolean;
+}
+
 export interface ModelViewportProps {
   src: string;
   title: string;
   onReady?: (controls: ViewpointControls | null) => void;
+  pins?: readonly ModelSurfacePin[];
+  placingPin?: boolean;
+  onPlacePin?: (point: ModelSurfacePoint, viewpoint: ModelViewpoint) => void;
+  onCancelPin?: () => void;
+  onSelectPin?: (id: string) => void;
 }
 
 const ModelViewport = lazy(() => import("./ModelViewport"));

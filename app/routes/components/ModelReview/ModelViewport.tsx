@@ -7,14 +7,22 @@ import type { BufferGeometry, Material, Object3D } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import type { ModelViewportProps, ViewpointControls } from "./ModelPreview";
+import type { ModelSurfacePoint } from "../../types";
+import type { ModelSurfacePin, ModelViewportProps, ViewpointControls } from "./ModelPreview";
+import { createSurfacePicker } from "./surfacePicking";
 import { modelDataUri, modelLoadError, validateGlbBytes } from "../../utils/glbFile";
 
 interface CameraActions extends ViewpointControls {
   orbit: (horizontal: number, vertical: number) => void;
   zoom: (scale: number) => void;
   reset: () => void;
+  pickSurface: (x: number, y: number) => ModelSurfacePoint | null;
+  setPins: (pins: readonly ModelSurfacePin[]) => void;
+  setPinMode: (active: boolean) => void;
 }
+
+type ProjectedPin = ModelSurfacePin & { left: number; top: number };
+const NO_PINS: readonly ModelSurfacePin[] = [];
 
 function disposeModel(root: Object3D) {
   const materials = new Set<Material>();
@@ -39,11 +47,16 @@ function disposeModel(root: Object3D) {
   for (const geometry of geometries) geometry.dispose();
 }
 
-export default function ModelViewport({ src, title, onReady }: ModelViewportProps) {
+export default function ModelViewport({
+  src, title, onReady, pins = NO_PINS, placingPin = false, onPlacePin, onCancelPin, onSelectPin,
+}: ModelViewportProps) {
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const pinStart = useRef<{ id: number; x: number; y: number } | null>(null);
   const [actions, setActions] = useState<CameraActions | null>(null);
   const [error, setError] = useState("");
+  const [pinMiss, setPinMiss] = useState(false);
+  const [projectedPins, setProjectedPins] = useState<ProjectedPin[]>([]);
 
   useEffect(() => {
     const element = container.current;
@@ -76,7 +89,20 @@ export default function ModelViewport({ src, title, onReady }: ModelViewportProp
     fillLight.position.set(-4, 1, -3);
     scene.add(keyLight, fillLight);
 
-    const render = () => renderer.render(scene, camera);
+    let picker: ReturnType<typeof createSurfacePicker> | undefined;
+    let currentPins: readonly ModelSurfacePin[] = NO_PINS;
+    let projectionFrame = 0;
+    const schedulePinProjection = () => {
+      if (!picker || projectionFrame) return;
+      projectionFrame = requestAnimationFrame(() => {
+        projectionFrame = 0;
+        if (picker) setProjectedPins(picker.project(currentPins));
+      });
+    };
+    const render = () => {
+      renderer.render(scene, camera);
+      if (currentPins.length) schedulePinProjection();
+    };
     const resize = () => {
       const { clientWidth, clientHeight } = element;
       if (!clientWidth || !clientHeight) return;
@@ -101,7 +127,9 @@ export default function ModelViewport({ src, title, onReady }: ModelViewportProp
     };
     const contextLost = () => {
       controller.abort();
+      cancelAnimationFrame(projectionFrame);
       setActions(null);
+      setProjectedPins([]);
       onReady?.(null);
       setError("The 3D preview lost its graphics connection. Reopen the review to try again.");
     };
@@ -142,11 +170,18 @@ export default function ModelViewport({ src, title, onReady }: ModelViewportProp
       frame.scale.setScalar(scale);
       frame.position.copy(bounds.center).multiplyScalar(-scale);
       frame.add(model.scene);
+      picker = createSurfacePicker(frame, camera);
       controls.enabled = true;
       reset();
 
       const cameraActions: CameraActions = {
         reset,
+        pickSurface: (x, y) => picker?.pick(x, y) ?? null,
+        setPins: next => {
+          currentPins = next;
+          schedulePinProjection();
+        },
+        setPinMode: active => { controls.enabled = !active; },
         capture: () => ({
           position: camera.position.toArray(),
           target: controls.target.toArray(),
@@ -184,6 +219,7 @@ export default function ModelViewport({ src, title, onReady }: ModelViewportProp
 
     return () => {
       controller.abort();
+      cancelAnimationFrame(projectionFrame);
       onReady?.(null);
       observer.disconnect();
       surface.removeEventListener("webglcontextlost", contextLost);
@@ -194,10 +230,66 @@ export default function ModelViewport({ src, title, onReady }: ModelViewportProp
     };
   }, [onReady, src]);
 
+  useEffect(() => { actions?.setPins(pins); }, [actions, pins]);
+  useEffect(() => {
+    actions?.setPinMode(placingPin);
+    setPinMiss(false);
+    pinStart.current = null;
+    if (placingPin && actions) canvas.current?.focus();
+  }, [actions, placingPin]);
+
+  function placePin(x: number, y: number) {
+    const rect = canvas.current?.getBoundingClientRect();
+    if (!actions || !rect?.width || !rect.height) return;
+    const point = actions.pickSurface((x - rect.left) / rect.width * 2 - 1, 1 - (y - rect.top) / rect.height * 2);
+    if (point) onPlacePin?.(point, actions.capture());
+    else setPinMiss(true);
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <div ref={container} className="relative min-h-72 flex-1 overflow-hidden rounded-md border border-(--color-border) bg-(--color-bg-tertiary)">
-        <canvas ref={canvas} aria-label={`${title} 3D preview`} className="absolute inset-0 block h-full w-full" />
+        <canvas ref={canvas} aria-label={`${title} 3D preview`} tabIndex={placingPin ? 0 : undefined}
+          className={`absolute inset-0 block h-full w-full ${placingPin ? "cursor-crosshair focus-visible:outline-2 focus-visible:-outline-offset-2" : ""}`}
+          onPointerDown={event => {
+            if (placingPin && event.isPrimary && event.button === 0) {
+              pinStart.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+            }
+          }}
+          onPointerUp={event => {
+            const start = pinStart.current;
+            pinStart.current = null;
+            if (placingPin && start?.id === event.pointerId &&
+                Math.hypot(event.clientX - start.x, event.clientY - start.y) < 8) placePin(event.clientX, event.clientY);
+          }}
+          onPointerCancel={() => { pinStart.current = null; }}
+          onKeyDown={event => {
+            if (!placingPin) return;
+            if (event.key === "Escape") {
+              event.preventDefault();
+              onCancelPin?.();
+            } else if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              const rect = event.currentTarget.getBoundingClientRect();
+              placePin(rect.left + rect.width / 2, rect.top + rect.height / 2);
+            }
+          }} />
+        {actions && projectedPins.map(pin => {
+          const anchor = {
+            left: `${pin.left}%`, top: `${pin.top}%`,
+            transform: "translate(-50%, -50%)",
+          };
+          const shape = "absolute grid size-7 place-items-center rounded-full border-2 border-white bg-black text-xs font-bold text-white shadow-md";
+          return pin.number === undefined ? (
+            <span key={pin.id} data-draft-model-pin aria-hidden="true" style={anchor}
+              className={`${shape} pointer-events-none z-10 border-dashed`}>+</span>
+          ) : (
+            <button key={pin.id} data-model-pin={pin.id} type="button" aria-label={pin.label} title={pin.label}
+              aria-current={pin.selected || undefined} disabled={placingPin} style={anchor}
+              className={`${shape} focus-visible:z-20 focus-visible:outline-2 disabled:pointer-events-none ${pin.selected ? "z-10 outline-2 outline-offset-2 outline-white" : ""}`}
+              onClick={() => onSelectPin?.(pin.id)}>{pin.number}</button>
+          );
+        })}
         {(error || !src) ? (
           <p role="alert" className="absolute inset-0 m-0 grid place-items-center bg-(--color-bg-secondary) p-4 text-center text-sm">
             {error || "This revision has no GLB file."}
@@ -222,7 +314,13 @@ export default function ModelViewport({ src, title, onReady }: ModelViewportProp
         <button type="button" className="av-btn av-btn-secondary av-btn-sm" disabled={!actions}
           onClick={() => actions?.reset()}>Reset view</button>
       </div>
-      <p className="m-0 text-xs text-(--color-text-secondary)">Drag to orbit, scroll to zoom, or right-drag to move the target.</p>
+      {placingPin ? (
+        <p role="status" className="m-0 text-xs text-(--color-text-secondary)">
+          {pinMiss ? "No model surface there. Choose a visible part of the model." : "Click a surface, or press Enter in the preview to pin the center."}
+        </p>
+      ) : (
+        <p className="m-0 text-xs text-(--color-text-secondary)">Drag to orbit, scroll to zoom, or right-drag to move the target.</p>
+      )}
     </div>
   );
 }

@@ -217,6 +217,7 @@ function CommentItem({
                     </span>
                     {comment.timestamp && (
                         <button
+                            className="av-mono"
                             onClick={() => onSeekToTimestamp(comment.timestamp)}
                             style={{
                                 background: "var(--bg)",
@@ -228,8 +229,8 @@ function CommentItem({
                                 fontSize: 12,
                             }}
                             onMouseEnter={(e) => {
-                                (e.currentTarget as HTMLButtonElement).style.background = "color-mix(in srgb, var(--success) 15%, transparent)";
-                                (e.currentTarget as HTMLButtonElement).style.color = "var(--success)";
+                                (e.currentTarget as HTMLButtonElement).style.background = "color-mix(in srgb, var(--color-accent) 15%, transparent)";
+                                (e.currentTarget as HTMLButtonElement).style.color = "var(--color-accent-text)";
                             }}
                             onMouseLeave={(e) => {
                                 (e.currentTarget as HTMLButtonElement).style.background = "var(--bg)";

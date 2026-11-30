@@ -5,7 +5,7 @@ import { formatTime, type Command, type TimestampPill } from "./utils";
 import MentionSuggestions from "./MentionSuggestions";
 import { useTheme } from "../../contexts/ThemeContext";
 import { linkedDrawing } from "../../utils/reviewFeedback";
-import { isModelViewpoint } from "../../utils/modelViewpoint";
+import { isModelSurfacePoint, isModelViewpoint } from "../../utils/modelViewpoint";
 
 /** Monaco themes that match the Avlokan surfaces (transparent so the composer card shows through). */
 const defineMonacoThemes = (monaco: any) => {
@@ -25,6 +25,7 @@ interface CommentsPanelProps {
     onRemovePin?: () => void;
     modelViewpoint?: ModelViewpoint | null;
     onRemoveViewpoint?: () => void;
+    onRemoveSurfacePin?: () => void;
     composerPlaceholder?: string;
     onAttachDrawing: (drawing: Annotation) => void;
     onRemoveDrawing: () => void;
@@ -214,6 +215,7 @@ function CommentItem({
     const [assignError, setAssignError] = useState("");
     const commentTasks = tasks?.filter((t) => t.commentId === comment.id) || [];
     const hasViewpoint = isModelViewpoint(comment.modelViewpoint);
+    const hasSurfacePin = hasViewpoint && isModelSurfacePoint(comment.modelViewpoint?.surfacePoint);
 
     return (
         <div
@@ -257,7 +259,7 @@ function CommentItem({
                                 (e.currentTarget as HTMLButtonElement).style.color = "var(--text-secondary)";
                             }}
                         >
-                            {hasViewpoint ? "Show viewpoint" : timed
+                            {hasSurfacePin ? "Show surface pin" : hasViewpoint ? "Show viewpoint" : timed
                                 ? (drawing ? `Drawing at ${formatTime(drawing.timestamp)}` : comment.timestamp)
                                 : (drawing ? "Show drawing" : "Show pin")}
                         </button>
@@ -334,6 +336,7 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
     onRemovePin,
     modelViewpoint,
     onRemoveViewpoint,
+    onRemoveSurfacePin,
     composerPlaceholder = timed ? "Leave feedback on this moment…" : "Leave feedback on this image…",
     onAttachDrawing,
     onRemoveDrawing,
@@ -664,7 +667,12 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
 
                     {modelViewpoint && (
                         <div className="mb-3 flex flex-wrap items-center gap-2">
-                            <span className="av-mono text-xs">Viewpoint attached</span>
+                            <span className="av-mono text-xs">{modelViewpoint.surfacePoint ? "Surface pin attached" : "Viewpoint attached"}</span>
+                            {modelViewpoint.surfacePoint && (
+                                <button type="button" className="av-btn av-btn-secondary av-btn-sm" onClick={onRemoveSurfacePin}>
+                                    Remove pin
+                                </button>
+                            )}
                             <button type="button" className="av-btn av-btn-secondary av-btn-sm" onClick={onRemoveViewpoint}>
                                 Remove viewpoint
                             </button>

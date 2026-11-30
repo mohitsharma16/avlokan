@@ -602,6 +602,9 @@ export function useCommentEditor({
         modelViewpoint,
         attachViewpoint,
         removeViewpoint: () => setModelViewpoint(null),
+        removeSurfacePin: () => setModelViewpoint(view => view && ({
+            position: view.position, target: view.target, orientation: view.orientation,
+        })),
         attachDrawing,
         removeDrawingAttachment: () => setAttachedDrawing(null),
         fetchComments,

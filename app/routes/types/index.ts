@@ -28,10 +28,13 @@ export interface ImagePoint {
   y: number;
 }
 
+export type ModelSurfacePoint = [number, number, number];
+
 export interface ModelViewpoint {
   position: [number, number, number];
   target: [number, number, number];
   orientation: [number, number, number, number];
+  surfacePoint?: ModelSurfacePoint;
 }
 
 export interface AssetRevision extends Revision {

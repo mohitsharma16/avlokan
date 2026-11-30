@@ -5,6 +5,7 @@ import { Modal } from "../design";
 import { ClientResponseError } from "pocketbase";
 import { isStillImage, revisionFileAccept, revisionFileFormat, revisionFormatList } from "../../utils/revisionMedia";
 import { validateStillImage } from "../../utils/imagePreview";
+import { validateGlbFile } from "../../utils/glbFile";
 
 interface RevisionFormProps {
   assetId: string;
@@ -49,6 +50,7 @@ const RevisionForm: React.FC<RevisionFormProps> = ({ assetId, onClose, onSuccess
     try {
       const format = revisionFileFormat(file);
       if (format && isStillImage(format.mediaType)) await validateStillImage(file, format.mediaType === "svg");
+      if (format?.mediaType === "model") await validateGlbFile(file);
       await uploadRevision(pb, assetId, title, description, file);
 
       onSuccess();

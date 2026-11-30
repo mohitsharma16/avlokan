@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Editor } from "@monaco-editor/react";
-import type { Comment, Annotation, ImagePoint, PBUser, Task } from "../../types";
+import type { Comment, Annotation, ImagePoint, ModelViewpoint, PBUser, Task } from "../../types";
 import { formatTime, type Command, type TimestampPill } from "./utils";
 import MentionSuggestions from "./MentionSuggestions";
 import { useTheme } from "../../contexts/ThemeContext";
 import { linkedDrawing } from "../../utils/reviewFeedback";
+import { isModelViewpoint } from "../../utils/modelViewpoint";
 
 /** Monaco themes that match the Avlokan surfaces (transparent so the composer card shows through). */
 const defineMonacoThemes = (monaco: any) => {
@@ -22,6 +23,9 @@ interface CommentsPanelProps {
     showRangePresets?: boolean;
     imagePosition?: ImagePoint | null;
     onRemovePin?: () => void;
+    modelViewpoint?: ModelViewpoint | null;
+    onRemoveViewpoint?: () => void;
+    composerPlaceholder?: string;
     onAttachDrawing: (drawing: Annotation) => void;
     onRemoveDrawing: () => void;
     showCommandPalette: boolean;
@@ -209,6 +213,7 @@ function CommentItem({
     const [assigning, setAssigning] = useState(false);
     const [assignError, setAssignError] = useState("");
     const commentTasks = tasks?.filter((t) => t.commentId === comment.id) || [];
+    const hasViewpoint = isModelViewpoint(comment.modelViewpoint);
 
     return (
         <div
@@ -228,7 +233,7 @@ function CommentItem({
                     <span style={{ fontWeight: 600, color: "var(--text-primary)", fontSize: 13 }}>
                         {comment.name}
                     </span>
-                    {(comment.timestamp || comment.imagePosition || drawing) && (
+                    {(comment.timestamp || comment.imagePosition || drawing || hasViewpoint) && (
                         <button
                             type="button"
                             className="av-mono focus-visible:outline-2"
@@ -252,7 +257,7 @@ function CommentItem({
                                 (e.currentTarget as HTMLButtonElement).style.color = "var(--text-secondary)";
                             }}
                         >
-                            {timed
+                            {hasViewpoint ? "Show viewpoint" : timed
                                 ? (drawing ? `Drawing at ${formatTime(drawing.timestamp)}` : comment.timestamp)
                                 : (drawing ? "Show drawing" : "Show pin")}
                         </button>
@@ -327,6 +332,9 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
     showRangePresets = timed,
     imagePosition,
     onRemovePin,
+    modelViewpoint,
+    onRemoveViewpoint,
+    composerPlaceholder = timed ? "Leave feedback on this moment…" : "Leave feedback on this image…",
     onAttachDrawing,
     onRemoveDrawing,
     showCommandPalette,
@@ -654,6 +662,15 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
                         </div>
                     )}
 
+                    {modelViewpoint && (
+                        <div className="mb-3 flex flex-wrap items-center gap-2">
+                            <span className="av-mono text-xs">Viewpoint attached</span>
+                            <button type="button" className="av-btn av-btn-secondary av-btn-sm" onClick={onRemoveViewpoint}>
+                                Remove viewpoint
+                            </button>
+                        </div>
+                    )}
+
                     {imagePosition && (
                         <div className="mb-3 flex flex-wrap items-center gap-2">
                             <span className="av-mono text-xs">Pin attached</span>
@@ -753,7 +770,7 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
                             />
                             {!commentText && (
                                 <div aria-hidden style={{ position: "absolute", top: 10, left: 14, pointerEvents: "none", fontSize: 13.5, color: "var(--color-text-tertiary)" }}>
-                                    {replyingTo ? `Reply to ${replyingTo.name}…` : timed ? "Leave feedback on this moment…" : "Leave feedback on this image…"}
+                                    {replyingTo ? `Reply to ${replyingTo.name}…` : composerPlaceholder}
                                 </div>
                             )}
                         </div>

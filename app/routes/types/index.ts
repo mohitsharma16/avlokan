@@ -21,11 +21,17 @@ export interface Asset {
   updated: string;
 }
 
-export type MediaType = "video" | "image" | "svg" | "audio";
+export type MediaType = "video" | "image" | "svg" | "audio" | "model";
 
 export interface ImagePoint {
   x: number;
   y: number;
+}
+
+export interface ModelViewpoint {
+  position: [number, number, number];
+  target: [number, number, number];
+  orientation: [number, number, number, number];
 }
 
 export interface AssetRevision extends Revision {
@@ -50,6 +56,7 @@ export interface Comment {
   revisionId: string;
   annotationId?: string;
   imagePosition?: ImagePoint | null;
+  modelViewpoint?: ModelViewpoint | null;
   parentId?: string;
   mentions?: string[];
   created: string;

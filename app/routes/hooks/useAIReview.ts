@@ -12,7 +12,7 @@ export interface AIReviewState {
 
 export interface UseAIReview {
   state: AIReviewState;
-  analyzeFrame: (video: HTMLVideoElement | null) => Promise<void>;
+  analyzeFrame: (video: HTMLVideoElement | null, revisionId: string, authToken: string) => Promise<void>;
 }
 
 export function useAIReview(): UseAIReview {
@@ -22,11 +22,15 @@ export function useAIReview(): UseAIReview {
     error: null,
   });
 
-  const analyzeFrame = useCallback(async (video: HTMLVideoElement | null): Promise<void> => {
+  const analyzeFrame = useCallback(async (
+    video: HTMLVideoElement | null,
+    revisionId: string,
+    authToken: string
+  ): Promise<void> => {
     setState((prev) => ({ ...prev, status: "analyzing", result: null, error: null }));
     try {
       if (!video) throw new Error("Wait for the video to load and try again.");
-      const result = await requestAIReview(captureVideoFrame(video));
+      const result = await requestAIReview(captureVideoFrame(video), revisionId, authToken);
       setState({ status: "idle", result, error: null });
     } catch (err) {
       const message = err instanceof Error ? err.message : "AI analysis failed.";

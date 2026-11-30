@@ -67,10 +67,18 @@ export function parseReviewResult(raw: unknown): AIReviewResult {
  * Send a captured frame (raw base64 JPEG, no data-URL prefix) to the
  * server-side /api/ai-review route and return a normalized result.
  */
-export async function requestAIReview(imageBase64: string): Promise<AIReviewResult> {
+export async function requestAIReview(
+    imageBase64: string,
+    revisionId: string,
+    authToken: string
+): Promise<AIReviewResult> {
     const res = await fetch("/api/ai-review", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${authToken}`,
+            "X-Review-Revision": revisionId,
+        },
         body: JSON.stringify({ image: imageBase64 }),
     });
 

@@ -570,7 +570,7 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
                   onAssignTask={(comment: Comment, userId: string) => createTask(comment.id, userId, user?.name || user?.email || "Reviewer", comment.text)}
                 />
                 <div className="px-4 pb-4">
-                  <AIReviewPanel videoRef={videoRef} />
+                  <AIReviewPanel videoRef={videoRef} revisionId={revision.id} />
                 </div>
               </div>
             </div>

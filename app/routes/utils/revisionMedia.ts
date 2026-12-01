@@ -20,6 +20,10 @@ export const revisionFileAccept = formats.flatMap(format => [
 ]).join(",");
 export const revisionFormatList = formats.map(format => format.label).join(", ");
 
+export function revisionFormatsFor(...types: MediaType[]) {
+  return formats.filter(format => types.includes(format.mediaType)).map(format => format.label).join(" · ");
+}
+
 export function isStillImage(type: MediaType) {
   return type === "image" || type === "svg";
 }

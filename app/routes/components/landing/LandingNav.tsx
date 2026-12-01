@@ -6,9 +6,9 @@ import { EASE } from "../motion/motionVariants";
 
 const LINKS = [
   { label: "Product", href: "#product" },
-  { label: "Features", href: "#story" },
-  { label: "AI", href: "#ai" },
-  { label: "How it works", href: "#workflow" },
+  { label: "Media formats", href: "#media-formats" },
+  { label: "How reviews work", href: "#story" },
+  { label: "Workflow", href: "#workflow" },
 ];
 
 export const LandingNav: React.FC = () => {

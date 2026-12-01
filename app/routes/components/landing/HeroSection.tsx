@@ -17,7 +17,7 @@ const Backdrop = () => (
 const Copy: React.FC<{ cinematic?: boolean }> = ({ cinematic }) => (
   <div style={{ textAlign: "center", maxWidth: 1100, margin: "0 auto", padding: "0 20px" }}>
     <motion.p className="av-eyebrow" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.1 }} style={{ marginBottom: 24 }}>
-      Creative review · frame-accurate
+      Creative review
     </motion.p>
     <h1 className="av-display" style={{ margin: 0, fontSize: cinematic ? "clamp(52px, min(8vw, 11.5vh), 112px)" : undefined }}>
       {["Creative feedback.", "Finally in focus."].map((line, i) => (
@@ -30,7 +30,7 @@ const Copy: React.FC<{ cinematic?: boolean }> = ({ cinematic }) => (
       ))}
     </h1>
     <motion.p className="av-lede" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.55, ease: EASE }} style={{ maxWidth: 560, margin: "28px auto 0" }}>
-      Follow the Spring Spot title card from its first sunrise frame to the approved cut, one frame of feedback at a time.
+      Review video, images, audio, and 3D models in one workspace. Leave feedback on the exact frame, timestamp, or detail that needs attention.
     </motion.p>
     <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.7, ease: EASE }} style={{ display: "flex", flexWrap: "wrap", gap: 12, justifyContent: "center", marginTop: 32 }}>
       <Link to="/app" className="av-btn av-btn-primary av-btn-lg">Start Reviewing <Arrow width={16} height={16} /></Link>
@@ -54,9 +54,8 @@ const CinematicHero: React.FC = () => {
   const stageRadius = useTransform(t, [0, 0.75], [28, 6], { clamp: true });
   const stageOpacity = useTransform(t, [0.8, 0.97], [1, 0], { clamp: true });
 
-  // The product itself "plays" as it scrolls: the annotation draws and the AI review runs.
+  // Draw the annotation and reveal the discussion as the product preview scrolls.
   const pMain = useTransform(t, [0.05, 0.55], [0.02, 0.5], { clamp: true });
-  const pAI = useTransform(t, [0.3, 0.75], [0.72, 0.88], { clamp: true });
 
   return (
     <section id="product" ref={ref} style={{ position: "relative", height: "300vh" }}>
@@ -72,7 +71,7 @@ const CinematicHero: React.FC = () => {
           <motion.div
             style={{ width: "min(1180px, 92vw)", y: stageY, scale: stageScale, rotateX: stageRotate, borderRadius: stageRadius, opacity: stageOpacity, transformOrigin: "50% 0%", willChange: "transform" }}
           >
-            <ProductWindow p={pMain} pAI={pAI} variant="hero" />
+            <ProductWindow p={pMain} />
           </motion.div>
         </motion.div>
       </div>
@@ -83,14 +82,13 @@ const CinematicHero: React.FC = () => {
 /** Simple: normal flow, gentle reveal — used on mobile, tablet and with reduced motion. */
 const SimpleHero: React.FC = () => {
   const pMain = useMotionValue(0.5);
-  const pAI = useMotionValue(0.88);
   return (
     <section id="product" style={{ position: "relative", padding: "128px 0 72px" }}>
       <Backdrop />
       <div style={{ position: "relative" }}>
         <Copy />
         <MotionReveal kind="scale" style={{ position: "relative", margin: "56px auto 0", width: "min(960px, calc(100% - 32px))", borderRadius: "var(--av-radius-lg)" }}>
-          <ProductWindow p={pMain} pAI={pAI} variant="hero" />
+          <ProductWindow p={pMain} />
         </MotionReveal>
       </div>
     </section>

@@ -11,7 +11,6 @@ import { useVideoZoom } from "../../hooks/useVideoZoom";
 import { useKeyboardShortcuts } from "../../hooks/useKeyboardShortcuts";
 import AnnotationToolbar from "./AnnotationToolbar";
 import CommentsPanel from "./CommentsPanel";
-import AIReviewPanel from "./AIReviewPanel";
 import VideoTimeline from "./VideoTimeline";
 import { DrawingOutline } from "./DrawingOutline";
 import { useFeedbackSelection } from "../../hooks/useFeedbackSelection";
@@ -501,7 +500,7 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
               </div>
             </div>
 
-            {/* ── Right: comments + AI review ── */}
+            {/* ── Right: comments ── */}
             <button
               type="button"
               className="av-btn av-btn-secondary mx-4 my-2 shrink-0 self-start md:hidden!"
@@ -561,9 +560,6 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
                   users={allUsers}
                   onAssignTask={(comment: Comment, userId: string) => createTask(comment.id, userId, user?.name || user?.email || "Reviewer", comment.text)}
                 />
-                <div className="px-4 pb-4">
-                  <AIReviewPanel videoRef={videoRef} revisionId={revision.id} />
-                </div>
               </div>
             </div>
           </div>

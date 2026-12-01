@@ -2,7 +2,7 @@ import { ReviewMarker } from "../ReviewMarker";
 import { SpringSpotFrame, springSpot } from "./SpringSpotFrame";
 import React from "react";
 import { motion, useTransform, type MotionValue } from "framer-motion";
-import { Check, Pen, TaskIcon, Warn, Mark } from "./icons";
+import { Check, Pen, TaskIcon, Mark } from "./icons";
 import { ScrollAt as At } from "../motion/ScrollAt";
 
 type P = MotionValue<number>;
@@ -10,7 +10,6 @@ type P = MotionValue<number>;
 /** Story timeline, in normalised progress. Shared by the sticky scene and its mobile auto-play. */
 export const T = {
   draw: [0.08, 0.2], stamp: [0.2, 0.26], comment: [0.26, 0.34], task: [0.34, 0.42], assign: [0.42, 0.5],
-  rev: [0.5, 0.58], compare: [0.62, 0.72], ai: [0.72, 0.9], done: [0.9, 1],
 } as const;
 
 const Avatar = ({ letter, tone = "accent" }: { letter: string; tone?: "accent" | "neutral" }) => (
@@ -73,14 +72,6 @@ export const VideoFrame: React.FC<{ p: P }> = ({ p }) => {
       {/* timestamp pinned to the annotation */}
       <At p={p} a={T.stamp[0]} b={T.stamp[1]} out={[0.50, 0.56]} dy={6} style={{ position: "absolute", left: "15%", top: "21%" }}>
         <span className="av-mono" style={{ display: "inline-flex", alignItems: "center", height: 22, padding: "0 8px", borderRadius: 6, background: "var(--color-accent)", color: "var(--color-accent-ink)", fontSize: 11, fontWeight: 600 }}>{springSpot.time}</span>
-      </At>
-
-      {/* AI callout */}
-      <At p={p} a={0.82} b={0.86} out={[0.9, 0.93]} style={{ position: "absolute", inset: 0 }}>
-        <div style={{ position: "absolute", left: "21%", top: "35%", width: "58%", height: "22%", border: "1.5px dashed var(--color-success)", borderRadius: 6, background: "color-mix(in srgb, var(--color-success) 12%, transparent)" }} />
-        <div style={{ position: "absolute", left: "21%", top: "16%", display: "flex", alignItems: "center", gap: 6, height: 24, padding: "0 9px", borderRadius: 6, background: "rgba(12,12,14,0.9)", border: "1px solid color-mix(in srgb, var(--color-success) 55%, transparent)", color: "var(--color-success)", font: "550 11px var(--font-sans)", whiteSpace: "nowrap" }}>
-          <Check width={12} height={12} /> Title contrast clear
-        </div>
       </At>
 
       {/* approved */}
@@ -182,58 +173,9 @@ export const CommentsView: React.FC<{ p: P }> = ({ p }) => (
   </div>
 );
 
-const CHECKS = [
-  { label: "Typography", at: 0.75 },
-  { label: "Contrast", at: 0.78 },
-  { label: "Layout", at: 0.81 },
-  { label: "Accessibility", at: 0.84 },
-];
-
-export const AIView: React.FC<{ p: P; compact?: boolean }> = ({ p, compact }) => {
-  const width = useTransform(p, [0.73, 0.85], ["0%", "100%"], { clamp: true });
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <span className="av-eyebrow" style={{ fontSize: 10.5, color: "var(--color-accent-text)" }}>AI review</span>
-        <span style={{ position: "relative", fontSize: 11.5, color: "var(--color-text-secondary)", height: 16, width: 110, textAlign: "right" }}>
-          <Cross p={p} points={[0.72, 0.73, 0.85, 0.86]} values={[0, 1, 1, 0]} style={{ position: "absolute", right: 0 }}>Reviewing asset…</Cross>
-          <Cross p={p} points={[0.85, 0.87]} values={[0, 1]} style={{ position: "absolute", right: 0 }}>{compact ? "1 finding" : "Checks clear"}</Cross>
-        </span>
-      </div>
-      <div style={{ height: 3, borderRadius: 3, background: "var(--color-bg-tertiary)", overflow: "hidden" }}>
-        <motion.div style={{ height: "100%", width, background: "var(--color-accent)" }} />
-      </div>
-
-      {!compact && (
-        <div style={{ display: "flex", flexDirection: "column" }}>
-          {CHECKS.map((c) => (
-            <At key={c.label} p={p} a={c.at - 0.02} b={c.at} dy={6} style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 0", borderBottom: "1px solid var(--color-border)" }}>
-              <span style={{ color: "var(--color-success)", display: "inline-flex" }}><Check width={14} height={14} /></span>
-              <span style={{ fontSize: 13, fontWeight: 500 }}>{c.label}</span>
-              <span className="av-mono" style={{ marginLeft: "auto", fontSize: 10.5, color: "var(--color-text-tertiary)" }}>
-                clear
-              </span>
-            </At>
-          ))}
-        </div>
-      )}
-
-      <At p={p} a={0.83} b={0.87} dy={12} className="av-surface" style={{ padding: 12, borderRadius: "var(--av-radius-md)", background: "var(--color-surface-elevated)", borderColor: compact ? "var(--color-warning)" : "var(--color-success)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, color: compact ? "var(--color-warning)" : "var(--color-success)", fontSize: 12.5, fontWeight: 600 }}>
-          {compact ? <Warn width={14} height={14} /> : <Check width={14} height={14} />} {compact ? "R01 · Low title contrast" : "R02 · Title contrast clear"}
-        </div>
-        <p style={{ margin: "6px 0 0", fontSize: 12.5, lineHeight: 1.45, color: "var(--color-text-secondary)" }}>
-          {compact ? "The bright sky washes out NORTHWIND" : "NORTHWIND is legible against the darker sky"} at {springSpot.time}.
-        </p>
-      </At>
-    </div>
-  );
-};
-
 /* ───────────────────────── Window ───────────────────────── */
 
-export const ProductWindow: React.FC<{ p: P; variant?: "story" | "hero"; pAI?: P }> = ({ p, variant = "story", pAI }) => {
-  const hero = variant === "hero";
+export const ProductWindow: React.FC<{ p: P }> = ({ p }) => {
   return (
     <div
       style={{
@@ -264,18 +206,7 @@ export const ProductWindow: React.FC<{ p: P; variant?: "story" | "hero"; pAI?: P
           <SceneTimeline p={p} />
         </div>
         <aside className="av-window-panel" style={{ position: "relative", padding: 12, borderLeft: "1px solid var(--color-border)", background: "var(--color-bg-secondary)", minWidth: 0 }}>
-          {hero ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-              <CommentsView p={p} />
-              <AIView p={pAI ?? p} compact />
-            </div>
-          ) : (
-            <div style={{ position: "relative", minHeight: 300 }}>
-              <At p={p} a={0} b={0.01} out={[0.7, 0.72]} style={{ position: "absolute", inset: 0 }}><CommentsView p={p} /></At>
-              <At p={p} a={0.71} b={0.73} out={[0.89, 0.91]} style={{ position: "absolute", inset: 0 }}><AIView p={p} /></At>
-              <At p={p} a={0.9} b={0.92} style={{ position: "absolute", inset: 0 }}><CommentsView p={p} /></At>
-            </div>
-          )}
+          <CommentsView p={p} />
         </aside>
       </div>
     </div>

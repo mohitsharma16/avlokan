@@ -128,6 +128,8 @@ export interface ShareLink {
   token: string;
   revisionId: string;
   expires: number;
+  recipientEmail?: string;
+  revoked?: boolean;
   createdBy?: string;
   created: string;
   updated: string;

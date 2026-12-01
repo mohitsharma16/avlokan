@@ -1,0 +1,201 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import test from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import PocketBase from "pocketbase";
+import { createServer as createViteServer } from "vite";
+
+test("shared review requires the intended recipient's single-use email code", { timeout: 60_000 }, async t => {
+    const root = await realpath(tmpdir());
+    const fixture = await mkdtemp(join(root, "avlokan-invitation-test-"));
+    const data = join(fixture, "data");
+    const migrations = join(fixture, "migrations");
+    const hooks = join(fixture, "hooks");
+    let pocketbase;
+    let vite;
+    const delivered = [];
+    const smtp = createServer(connection => {
+        let pending = "";
+        let message = "";
+        let delivering = false;
+        connection.write("220 localhost ESMTP\r\n");
+        connection.on("data", chunk => {
+            pending += chunk;
+            let newline;
+            while ((newline = pending.indexOf("\r\n")) !== -1) {
+                const line = pending.slice(0, newline);
+                pending = pending.slice(newline + 2);
+                if (delivering && line === ".") {
+                    delivered.push(message.replaceAll("=\r\n", ""));
+                    delivering = false;
+                    message = "";
+                    connection.write("250 OK\r\n");
+                } else if (delivering) {
+                    message += line + "\r\n";
+                } else if (line === "DATA") {
+                    delivering = true;
+                    connection.write("354 Send data\r\n");
+                } else if (line === "QUIT") {
+                    connection.end("221 Bye\r\n");
+                } else {
+                    connection.write("250 localhost\r\n");
+                }
+            }
+        });
+    });
+    const previous = Object.fromEntries(["POCKETBASE_SUPERUSER_EMAIL", "POCKETBASE_SUPERUSER_PASSWORD", "GUEST_SESSION_SECRET"]
+        .map(name => [name, process.env[name]]));
+    t.after(async () => {
+        for (const [name, value] of Object.entries(previous)) {
+            if (value === undefined) delete process.env[name];
+            else process.env[name] = value;
+        }
+        await vite?.close();
+        if (pocketbase?.exitCode === null && pocketbase.signalCode === null) {
+            const exited = once(pocketbase, "close");
+            pocketbase.kill();
+            await exited;
+        }
+        await new Promise(resolve => smtp.close(resolve));
+        assert.equal(dirname(await realpath(fixture)), root);
+        await rm(fixture, { recursive: true, force: true });
+    });
+    await mkdir(migrations);
+    await mkdir(hooks);
+    await writeFile(join(migrations, "1795512006_invitation_fixture.js"), `
+      migrate((app) => {
+        const revisions = new Collection({ name: "assets_revision", type: "base" });
+        revisions.fields.add(new TextField({ name: "title" }));
+        revisions.listRule = "";
+        revisions.viewRule = "";
+        app.save(revisions);
+        const revision = new Record(revisions);
+        revision.set("id", "testrevision001");
+        revision.set("title", "Private revision title");
+        app.save(revision);
+        const invitations = new Collection({ name: "share_links", type: "base" });
+        invitations.fields.add(new TextField({ name: "token", required: true }));
+        invitations.fields.add(new TextField({ name: "revisionId", required: true }));
+        invitations.fields.add(new TextField({ name: "createdBy" }));
+        invitations.fields.add(new NumberField({ name: "expires", required: true }));
+        invitations.createRule = "";
+        app.save(invitations);
+        const legacy = new Record(invitations);
+        legacy.set("token", "legacy-invitation");
+        legacy.set("revisionId", revision.id);
+        legacy.set("expires", Date.now() + 600000);
+        app.save(legacy);
+      });
+    `);
+    await cp("pb_migrations/1795512007_shared_review_verification.js", join(migrations, "1795512007_shared_review_verification.js"));
+    await cp("pb_hooks/shared_review_verification.pb.js", join(hooks, "shared_review_verification.pb.js"));
+
+    smtp.listen(0, "127.0.0.1");
+    await once(smtp, "listening");
+    const listener = createServer();
+    listener.listen(0, "127.0.0.1");
+    await once(listener, "listening");
+    const port = listener.address().port;
+    await new Promise(resolve => listener.close(resolve));
+    const base = `http://127.0.0.1:${port}`;
+    const binary = process.env.POCKETBASE_BIN || "pocketbase";
+    const adminEmail = "admin@example.test";
+    const password = crypto.randomUUID();
+    const flags = ["--dir", data, "--migrationsDir", migrations, "--hooksDir", hooks];
+    execFileSync(binary, ["superuser", "upsert", adminEmail, password, ...flags, "--automigrate=false"], { windowsHide: true });
+    pocketbase = spawn(binary, ["serve", "--http", `127.0.0.1:${port}`, ...flags], { windowsHide: true });
+    let logs = "";
+    pocketbase.stdout.on("data", chunk => { logs += chunk; });
+    pocketbase.stderr.on("data", chunk => { logs += chunk; });
+    const admin = new PocketBase(base);
+    for (let attempt = 0; attempt < 60; attempt++) {
+        if (pocketbase.exitCode !== null) assert.fail(logs);
+        if (await admin.health.check().catch(() => null)) break;
+        await delay(100);
+    }
+    await admin.admins.authWithPassword(adminEmail, password);
+    await admin.settings.update({
+        smtp: { enabled: true, host: "127.0.0.1", port: smtp.address().port, tls: false },
+        meta: { senderAddress: "review@example.test", senderName: "Avlokan" },
+    });
+    const recipientEmail = "reviewer@example.test";
+    const revisionId = "testrevision001";
+    const anonymous = new PocketBase(base);
+    await assert.rejects(anonymous.collection("share_links").create({ revisionId, recipientEmail }));
+    await assert.rejects(anonymous.collection("assets_revision").getOne(revisionId), { status: 404 });
+    const owner = new PocketBase(base);
+    await admin.collection("users").create({
+        email: "owner@example.test", password, passwordConfirm: password,
+    });
+    await owner.collection("users").authWithPassword("owner@example.test", password);
+    assert.equal((await owner.collection("assets_revision").getOne(revisionId)).title, "Private revision title");
+    const invite = await owner.collection("share_links").create({ revisionId, recipientEmail });
+    assert.equal(invite.recipientEmail, recipientEmail);
+    assert.ok(invite.token.length >= 32);
+
+    Object.assign(process.env, {
+        POCKETBASE_SUPERUSER_EMAIL: adminEmail,
+        POCKETBASE_SUPERUSER_PASSWORD: password,
+        GUEST_SESSION_SECRET: crypto.randomUUID(),
+    });
+    vite = await createViteServer({
+        configFile: false,
+        define: { "import.meta.env.VITE_POCKETBASE_URL": JSON.stringify(base) },
+        resolve: { alias: { "~": resolve("app") } },
+        server: { middlewareMode: true, hmr: false },
+    });
+    const { loader, action } = await vite.ssrLoadModule("/app/routes/pages/revision.$id.server.ts");
+    const { action: drawings } = await vite.ssrLoadModule("/app/routes/pages/revision.$id.drawings.ts");
+    const url = (token, path = "") => `http://localhost/revision/${revisionId}${path}?token=${token}`;
+    const get = (token, cookie, id = revisionId) => loader({
+        params: { id }, request: new Request(url(token), { headers: cookie ? { Cookie: cookie } : {} }),
+    });
+    const submit = (operation, email, code) => action({
+        params: { id: revisionId }, request: new Request(url(invite.token), {
+            method: "POST", body: new URLSearchParams({ _action: operation, email, ...(code ? { code } : {}) }),
+        }),
+    });
+    const guestDrawings = cookie => drawings({
+        params: { id: revisionId }, request: new Request(url(invite.token, "/drawings"), {
+            method: "POST", body: new FormData(), headers: cookie ? { Cookie: cookie } : {},
+        }),
+    });
+    const pending = await get(invite.token);
+    assert.equal(pending.data.revision, null);
+    assert.equal(pending.data.reviewerName, null);
+    assert.equal((await guestDrawings()).status, 403);
+    await assert.rejects(get("legacy-invitation"), { status: 403 });
+    await assert.rejects(get(invite.token, undefined, "wrongrevision00"), { status: 403 });
+
+    assert.ok((await submit("send-code", "other@example.test")).data.error);
+    assert.equal(delivered.length, 0);
+    assert.equal((await submit("send-code", recipientEmail.toUpperCase())).data.email, recipientEmail);
+    assert.equal(delivered[0].split("\r\n").find(line => line.startsWith("To: ")), "To: reviewer@example.test");
+    const code = delivered[0].match(/Your verification code is (\d{8})/)?.[1];
+    assert.ok(code);
+    assert.equal((await get(invite.token)).data.revision, null);
+    assert.equal((await submit("send-code", recipientEmail)).data.email, recipientEmail);
+    assert.equal(delivered.length, 1);
+
+    const wrongCode = (Number(code) + 1).toString().padStart(8, "0").slice(-8);
+    assert.ok((await submit("verify-code", recipientEmail, wrongCode)).data.error);
+    assert.ok((await submit("verify-code", "other@example.test", code)).data.error);
+    const verified = await submit("verify-code", recipientEmail, code);
+    assert.equal(verified.status, 303);
+    const cookie = verified.headers.get("set-cookie").split(";")[0];
+    assert.equal((await get(invite.token, cookie)).data.revision.title, "Private revision title");
+    assert.ok((await submit("verify-code", recipientEmail, code)).data.error);
+
+    const separate = await owner.collection("share_links").create({ revisionId, recipientEmail });
+    assert.equal((await get(separate.token, cookie)).data.revision, null);
+    await admin.collection("share_links").update(separate.id, { expires: Date.now() - 1 });
+    await assert.rejects(get(separate.token, cookie), { status: 403 });
+    await admin.collection("share_links").update(invite.id, { revoked: true });
+    await assert.rejects(get(invite.token, cookie), { status: 403 });
+    assert.equal((await guestDrawings(cookie)).status, 403);
+});

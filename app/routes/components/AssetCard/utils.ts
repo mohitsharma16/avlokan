@@ -21,20 +21,15 @@ export interface TimestampPill {
 export async function generateShareLink(
     pb: PocketBase,
     revisionId: string,
-    createdBy?: string
+    recipientEmail: string,
 ): Promise<string> {
-    const expires = Date.now() + 60 * 60 * 1000;
-    const token = crypto.randomUUID();
-
-    await pb.collection("share_links").create({
-        token,
+    const { token } = await pb.collection("share_links").create({
         revisionId,
-        expires,
-        createdBy: createdBy || "",
+        recipientEmail,
     });
 
     const origin = typeof window !== "undefined" ? window.location.origin : "";
-    return `${origin}/revision/${revisionId}?token=${token}`;
+    return `${origin}/revision/${encodeURIComponent(revisionId)}?${new URLSearchParams({ token })}`;
 }
 
 export function formatTime(timeInSeconds: number): string {

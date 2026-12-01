@@ -15,9 +15,10 @@ interface ImageReviewProps {
   revision: Revision;
   user: { name?: string; email?: string } | null;
   assignments: ReturnType<typeof useTaskAssignments>;
+  sharedReview?: boolean;
 }
 
-export function ImageReview({ pb, revision, user, assignments }: ImageReviewProps) {
+export function ImageReview({ pb, revision, user, assignments, sharedReview = false }: ImageReviewProps) {
   const editor = useCommentEditor({ pb, revision, user, showModal: true, timed: false });
   const { fetchComments, attachDrawing, setImagePosition } = editor;
   const media = revisionMedia(pb, revision);
@@ -151,9 +152,12 @@ export function ImageReview({ pb, revision, user, assignments }: ImageReviewProp
           )}
         </ImageSurface>
       </section>
-      <aside aria-label="Image discussion" className="min-h-80 w-full shrink-0 overflow-y-auto border-(--color-border) md:min-h-0 md:w-88 md:border-l">
+      <aside aria-label="Image discussion" className={`w-full shrink-0 border-(--color-border) md:min-h-0 md:w-88 md:border-l ${sharedReview
+        ? "flex h-[min(38rem,100%)] min-h-[18rem] flex-col overflow-hidden md:h-auto"
+        : "min-h-80 overflow-y-auto"}`}>
         <CommentsPanel
           {...editor}
+          keepComposerVisible={sharedReview}
           timed={false}
           activeCommentId={selection?.commentId}
           annotations={annotations}

@@ -16,7 +16,7 @@ import VideoTimeline from "./VideoTimeline";
 import { DrawingOutline } from "./DrawingOutline";
 import { useFeedbackSelection } from "../../hooks/useFeedbackSelection";
 import KeyboardShortcutsHelp from "./KeyboardShortcutsHelp";
-import { generateShareLink } from "./utils";
+import { ShareInvitation } from "./ShareInvitation";
 import { Badge, type Status } from "../design";
 import { ImageReview } from "../ImageReview/ImageReview";
 import { AudioReview } from "../AudioReview/AudioReview";
@@ -42,11 +42,13 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
   }, []);
 
   const [showModal, setShowModal] = useState(initiallyOpen);
+  const [showInvitation, setShowInvitation] = useState(false);
   const openReview = () => {
     setShowModal(true);
     onOpen?.();
   };
   const closeReview = () => {
+    setShowInvitation(false);
     setShowModal(false);
     onClose?.();
   };
@@ -168,7 +170,7 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
   // Keyboard shortcuts hook
   useKeyboardShortcuts({
     videoRef,
-    isModalOpen: showModal,
+    isModalOpen: showModal && !showInvitation,
     onCloseModal: closeReview,
     onSubmitComment: handleSubmit,
     onToggleAnnotating: toggleAnnotating,
@@ -292,16 +294,9 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isAnnotating, undo, redo, deleteSelected, setAnnotationTool, fabricCanvasRef]);
 
-  const handleShareClick = async (e: React.MouseEvent) => {
+  const handleShareClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    try {
-      const link = await generateShareLink(pb, revision.id, user?.email);
-      await navigator.clipboard.writeText(link);
-      alert("Share link copied to clipboard!");
-    } catch (err) {
-      console.error("Failed to generate share link:", err);
-      alert("Failed to generate share link. Please try again.");
-    }
+    setShowInvitation(true);
   };
 
   // Review-level status derived from this revision's tasks
@@ -348,7 +343,7 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
             <h3 style={{ fontSize: 15, fontWeight: 600, margin: 0, letterSpacing: "-0.02em", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {revision.title || "Untitled revision"}
             </h3>
-            <button onClick={handleShareClick} className="av-btn av-btn-ghost av-btn-sm" style={{ flexShrink: 0, color: "var(--color-accent-text)" }} aria-label="Copy share link">
+            <button onClick={handleShareClick} className="av-btn av-btn-ghost av-btn-sm" style={{ flexShrink: 0, color: "var(--color-accent-text)" }} aria-label="Share review">
               Share
             </button>
           </div>
@@ -577,6 +572,7 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
       )}
 
       {/* Keyboard Shortcuts Help Overlay */}
+      {showInvitation && <ShareInvitation pb={pb} revisionId={revision.id} insideReview={showModal} onClose={() => setShowInvitation(false)} />}
       <KeyboardShortcutsHelp
         isOpen={showHelpOverlay}
         onClose={() => setShowHelpOverlay(false)}

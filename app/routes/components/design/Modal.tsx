@@ -8,13 +8,14 @@ interface ModalProps {
   onClose: () => void;
   title?: string;
   maxWidth?: number;
+  trackHistory?: boolean;
   children: React.ReactNode;
 }
 
 /** Shared modal shell: blurred scrim, controlled radius, Esc to close, focus moved into the dialog. */
-export const Modal: React.FC<ModalProps> = ({ open, onClose, title, maxWidth = 560, children }) => {
+export const Modal: React.FC<ModalProps> = ({ open, onClose, title, maxWidth = 560, trackHistory = true, children }) => {
   const panel = useRef<HTMLDivElement>(null);
-  useModalHistory(open, onClose, useId());
+  useModalHistory(open && trackHistory, onClose, useId());
 
   useEffect(() => {
     const dialog = panel.current;

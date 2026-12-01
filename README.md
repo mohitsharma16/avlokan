@@ -39,6 +39,18 @@ Do not prefix these values with `VITE_`; the guest session secret must be at lea
 32 characters. Existing guest sessions expire with their invitation and become
 invalid if the secret changes.
 
+Shared review invitations are tied to a recipient email. Configure outgoing mail
+in PocketBase under **Settings → Mail settings** before enabling invitations.
+Avlokan sends a single-use verification code to the recipient. Codes expire after
+10 minutes or when the invitation expires, whichever comes first.
+
+For existing deployments, apply the shared review verification migration and
+deploy its PocketBase hook before updating Avlokan. Previous invitation records
+remain in PocketBase. Links without a recipient and sessions created before email
+verification stop granting access. Create and send replacement links from **Share**
+for reviewers who still need access. To revoke a link, set its `revoked` field in
+the PocketBase `share_links` collection.
+
 For deployment, use a PocketBase URL reachable by both the browser and the application server. Vite embeds this public URL during the build. Rebuild the app when the URL changes.
 
 Start the development server with HMR:

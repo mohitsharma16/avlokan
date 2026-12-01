@@ -1,29 +1,17 @@
 import type { ActionFunctionArgs } from "react-router";
-import type { ShareLink } from "../types";
 import { listVideoDrawings, writeVideoDrawing } from "../utils/videoDrawings";
 import type { DrawingWrite } from "../utils/videoDrawings";
 import {
-  authenticateServerPocketBase, createServerPocketBase, encodeBase64Url, guestCookieName,
-  guestSessionKey, readCookie, verifyGuestSession,
+  encodeBase64Url, findActiveInvitation, guestSessionKey, readVerifiedGuest,
 } from "../utils/guestSession.server";
 
 export async function action({ request, params }: ActionFunctionArgs) {
   const url = new URL(request.url);
-  const token = url.searchParams.get("token");
-  const revisionId = params.id;
-  if (!token || !revisionId) return new Response(null, { status: 403 });
-  const serverPb = createServerPocketBase();
-  await authenticateServerPocketBase(serverPb);
-  const shareLink = await serverPb.collection("share_links").getFirstListItem<ShareLink>(
-    serverPb.filter("token = {:token}", { token }), { requestKey: null },
-  ).catch(() => null);
-  if (!shareLink || shareLink.revisionId !== revisionId || !(Number(shareLink.expires) > Date.now())) {
-    return new Response(null, { status: 403 });
-  }
-  const guest = await verifyGuestSession(
-    readCookie(request, guestCookieName(revisionId, shareLink.id)),
-    { revisionId, shareLinkId: shareLink.id },
-  );
+  const invitation = await findActiveInvitation(params.id, url.searchParams.get("token"));
+  if (!invitation) return new Response(null, { status: 403 });
+  const { serverPb, shareLink } = invitation;
+  const { revisionId } = shareLink;
+  const guest = await readVerifiedGuest(request, shareLink);
   if (!guest) return new Response(null, { status: 403 });
   const formData = await request.formData();
   const value = formData.get("drawing");

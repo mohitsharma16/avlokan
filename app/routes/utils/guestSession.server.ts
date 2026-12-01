@@ -1,4 +1,6 @@
+import { randomInt } from "node:crypto";
 import PocketBase from "pocketbase";
+import type { ShareLink } from "../types";
 
 export const GUEST_SESSION_TTL_SECONDS = 8 * 60 * 60;
 const textEncoder = new TextEncoder();
@@ -8,6 +10,7 @@ interface GuestSession {
   shareLinkId: string;
   email: string;
   expires: number;
+  verified: true;
 }
 
 function getServerPocketBaseCredentials() {
@@ -75,7 +78,9 @@ export async function signGuestSession(session: GuestSession) {
   return `${payload}.${encodeBase64Url(new Uint8Array(signature))}`;
 }
 
-export async function verifyGuestSession(value: string | undefined, expected: Pick<GuestSession, "revisionId" | "shareLinkId">) {
+export async function verifyGuestSession(
+  value: string | undefined, expected: Pick<GuestSession, "revisionId" | "shareLinkId" | "email">,
+) {
   if (!value || value.length > 4096) return null;
   try {
     const [payload, encodedSignature, extra] = value.split(".");
@@ -92,7 +97,8 @@ export async function verifyGuestSession(value: string | undefined, expected: Pi
     if (
       session.revisionId !== expected.revisionId ||
       session.shareLinkId !== expected.shareLinkId ||
-      !session.email ||
+      session.verified !== true ||
+      session.email !== expected.email ||
       !Number.isFinite(session.expires) ||
       Date.now() >= session.expires
     ) return null;
@@ -100,4 +106,48 @@ export async function verifyGuestSession(value: string | undefined, expected: Pi
   } catch {
     return null;
   }
+}
+
+type ActiveInvitation = ShareLink & { recipientEmail: string };
+
+export async function findActiveInvitation(revisionId: string | undefined, token: string | null) {
+  if (!revisionId || !token || token.length > 128) return null;
+  const serverPb = createServerPocketBase();
+  await authenticateServerPocketBase(serverPb);
+  const shareLink = await serverPb.collection("share_links").getFirstListItem<ShareLink>(
+    serverPb.filter("token = {:token}", { token }), { requestKey: null },
+  ).catch(error => {
+    if (error.status === 404) return null;
+    throw error;
+  });
+  if (!shareLink?.recipientEmail || shareLink.revoked || shareLink.revisionId !== revisionId ||
+    !Number.isFinite(shareLink.expires) || shareLink.expires <= Date.now()) return null;
+  return { serverPb, shareLink: shareLink as ActiveInvitation };
+}
+
+export function readVerifiedGuest(request: Request, shareLink: ActiveInvitation) {
+  const { revisionId, id: shareLinkId, recipientEmail: email } = shareLink;
+  return verifyGuestSession(
+    readCookie(request, guestCookieName(revisionId, shareLinkId)), { revisionId, shareLinkId, email },
+  );
+}
+
+export async function verifyInvitationEmail(serverPb: PocketBase, shareLink: ActiveInvitation, code?: string) {
+  const submittedCode = code ?? String(randomInt(100_000_000)).padStart(8, "0");
+  const signature = await crypto.subtle.sign(
+    "HMAC", await guestSessionKey(),
+    textEncoder.encode(`invite-code:${shareLink.id}:${shareLink.recipientEmail}:${submittedCode}`),
+  );
+  return serverPb.send<{ verified: boolean }>(`/api/avlokan/share-links/${shareLink.id}/verification`, {
+    method: "POST",
+    body: {
+      action: code === undefined ? "send" : "verify",
+      code: code === undefined ? submittedCode : undefined,
+      hash: encodeBase64Url(new Uint8Array(signature)),
+      email: shareLink.recipientEmail,
+      revisionId: shareLink.revisionId,
+      token: shareLink.token,
+    },
+    requestKey: null,
+  });
 }

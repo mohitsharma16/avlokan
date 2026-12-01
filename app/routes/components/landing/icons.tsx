@@ -7,7 +7,6 @@ export const Arrow = (p: P) => <svg {...base} {...p}><path d="M5 12h14M13 6l6 6-
 export const ArrowDown = (p: P) => <svg {...base} {...p}><path d="M12 5v14M6 13l6 6 6-6" /></svg>;
 export const Check = (p: P) => <svg {...base} {...p}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>;
 export const Pen = (p: P) => <svg {...base} {...p}><path d="M4 20l4-1 10.5-10.5a2.1 2.1 0 00-3-3L5 16l-1 4z" /></svg>;
-export const Warn = (p: P) => <svg {...base} {...p}><path d="M12 4l9 16H3L12 4zM12 10v4M12 17h.01" /></svg>;
 export const Menu = (p: P) => <svg {...base} {...p}><path d="M4 8h16M4 16h16" /></svg>;
 export const Close = (p: P) => <svg {...base} {...p}><path d="M6 6l12 12M18 6L6 18" /></svg>;
 export const TaskIcon = (p: P) => <svg {...base} {...p}><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8.5 12.5l2.5 2.5 4.5-5" /></svg>;

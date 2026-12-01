@@ -22,7 +22,7 @@ import { ThemeProvider } from "./routes/contexts/ThemeContext";
 export const links: Route.LinksFunction = () => [];
 
 export const meta: Route.MetaFunction = () => [
-  { name: "description", content: "Avlokan — review creative work the way it deserves. Frame-accurate annotation, timestamped feedback, and gated share links, built for creative teams." },
+  { name: "description", content: "Review video, images, audio, and 3D models with contextual feedback and verified guest invitations." },
   { property: "og:site_name", content: "Avlokan" },
   { name: "theme-color", content: "#09090B" },
 ];

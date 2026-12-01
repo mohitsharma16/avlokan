@@ -22,7 +22,7 @@ export const Footer: React.FC = () => (
         <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 650, fontSize: 20, letterSpacing: "-0.03em" }}><Mark size={24} />Avlokan</span>
         <p style={{ margin: "14px 0 0", maxWidth: 300, fontSize: 14, lineHeight: 1.55, color: "var(--color-text-tertiary)" }}>Creative review, finally in focus.</p>
       </div>
-      {col("Product", [{ label: "Overview", href: "#product" }, { label: "How a review works", href: "#story" }, { label: "AI review", href: "#ai" }, { label: "Workflow", href: "#workflow" }])}
+      {col("Product", [{ label: "Overview", href: "#product" }, { label: "Media formats", href: "#media-formats" }, { label: "How a review works", href: "#story" }, { label: "Workflow", href: "#workflow" }])}
       {col("Account", [{ label: "Start Reviewing", href: "/app", to: true }, { label: "Sign in", href: "/app", to: true }])}
     </div>
     <div style={{ maxWidth: 1240, margin: "56px auto 0", paddingTop: 24, borderTop: "1px solid var(--color-border)", fontSize: 13, color: "var(--color-text-tertiary)" }}>

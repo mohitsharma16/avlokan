@@ -6,6 +6,7 @@ import { useAuth } from "../contexts/AuthContext";
 import type { Route } from "./+types/landing";
 import { LandingNav } from "../components/landing/LandingNav";
 import { HeroSection } from "../components/landing/HeroSection";
+import { MediaReviewSection } from "../components/landing/MediaReviewSection";
 import { ProblemStory } from "../components/landing/ProblemStory";
 import { ReviewStory } from "../components/landing/ReviewStory";
 import { SharingScene } from "../components/landing/SharingScene";
@@ -19,12 +20,12 @@ export const meta: Route.MetaFunction = () => [
   {
     name: "description",
     content:
-      "Avlokan is a creative review platform. Annotate the exact frame, discuss it in context, assign the fix, compare revisions and catch first-pass issues with AI — in one visual workflow.",
+      "Review video, images, audio, and 3D models in Avlokan. Leave timestamped feedback, pin comments to images and models, compare revisions, and invite reviewers.",
   },
   { property: "og:title", content: "Avlokan — Creative review, finally in focus" },
   {
     property: "og:description",
-    content: "Frame-accurate annotation, timestamped feedback, revision comparison, AI-assisted review and expiring share links.",
+    content: "Frame annotations, image pins, audio waveform comments, and saved 3D viewpoints in one creative review workspace.",
   },
   { property: "og:type", content: "website" },
   { name: "twitter:card", content: "summary_large_image" },
@@ -46,6 +47,7 @@ export default function Landing() {
       <LandingNav />
       <main>
         <HeroSection />
+        <MediaReviewSection />
         <ProblemStory />
         <ReviewStory />
         <SharingScene />

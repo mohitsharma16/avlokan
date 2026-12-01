@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer as createSocket } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -59,10 +59,11 @@ test("concurrent revisions and retries after a lost response", { timeout: 60000 
         setItem: (key, value) => stored.set(key, value),
         removeItem: (key) => stored.delete(key),
       } });
-      const video = new File(["synthetic video"], "clip.mp4", { type: "video/mp4" });
+      const bytes = await readFile(new URL("./fixtures/review.png", import.meta.url));
+      const image = new File([bytes], "review.png", { type: "image/png" });
       const first = new PocketBase(origin);
       const second = new PocketBase(origin);
-      const upload = (client, title) => uploadRevision(client, asset.id, title, "", video);
+      const upload = (client, title) => uploadRevision(client, asset.id, title, "", image);
       await upload(first, "First");
       await Promise.all([upload(first, "Concurrent A"), upload(second, "Concurrent B")]);
       assert.deepEqual((await records()).map((r) => r.versionNumber), [1, 2, 3]);
@@ -84,7 +85,8 @@ test("concurrent revisions and retries after a lost response", { timeout: 60000 
       assert.deepEqual(rows.map((r) => r.versionNumber), [1, 2, 3, 4]);
       assert.equal(rows.filter((r) => r.title === "Interrupted").length, 1);
       assert.ok(rows.every((r) => r.asset === asset.id && r.video));
-      assert.equal(await (await fetch(admin.files.getURL(rows[3], rows[3].video))).text(), "synthetic video");
+      const downloaded = await fetch(admin.files.getURL(rows[3], rows[3].video));
+      assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), bytes);
       await upload(first, "Interrupted");
       assert.equal((await records()).length, 5, "a confirmed upload may be intentionally repeated");
 
@@ -99,7 +101,7 @@ test("concurrent revisions and retries after a lost response", { timeout: 60000 
       assert.deepEqual((await records()).map((r) => r.versionNumber), [1, 2, 3, 4, 5, 6]);
 
       const other = await admin.collection("assets").create({});
-      await uploadRevision(second, other.id, "Another asset", "", video);
+      await uploadRevision(second, other.id, "Another asset", "", image);
       assert.equal((await records()).find((r) => r.asset === other.id)?.versionNumber, 1);
     } finally {
       await vite.close();

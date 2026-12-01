@@ -1,13 +1,16 @@
 export const handle = { public: true };
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Form,
   useActionData,
   useLoaderData,
   useNavigation,
 } from "react-router-dom";
-import PocketBase from "pocketbase";
+import { SharedReviewClient } from "../utils/sharedReviewClient";
+import ReactMarkdown from "react-markdown";
+import rehypeRaw from "rehype-raw";
+import rehypeSanitize from "rehype-sanitize";
 import type { Revision, Comment } from "../types";
 import { useCommentEditor } from "../components/AssetCard/useCommentEditor";
 import { useAnnotations } from "../components/AssetCard/useAnnotations";
@@ -26,7 +29,6 @@ import { headers as privateReviewHeaders, loader as loadSharedRevision, action a
 
 export const headers = privateReviewHeaders;
 
-const pb = new PocketBase(import.meta.env.VITE_POCKETBASE_URL);
 export const loader = loadSharedRevision;
 export const action = submitInvitationVerification;
 
@@ -82,10 +84,20 @@ function VerifyInvitation({ shareToken }: { shareToken: string }) {
 export default function RevisionViewer() {
   const { revision, shareToken, reviewerName } = useLoaderData<typeof loader>();
   if (!revision || !reviewerName) return <VerifyInvitation shareToken={shareToken} />;
-  return <SharedRevision key={revision.id} revision={revision} shareToken={shareToken} reviewerName={reviewerName} />;
+  return <InvitedReview key={shareToken} revision={revision} shareToken={shareToken} reviewerName={reviewerName} />;
 }
 
-function SharedRevision({ revision, shareToken, reviewerName }: { revision: Revision; shareToken: string; reviewerName: string }) {
+type ReviewProps = { revision: Revision; shareToken: string; reviewerName: string };
+
+function InvitedReview(props: ReviewProps) {
+  const [denied, setDenied] = useState(false);
+  const pb = useMemo(() => new SharedReviewClient(props.revision.id, props.shareToken, () => setDenied(true)),
+    [props.revision.id, props.shareToken]);
+  if (denied) return <main className="p-6" role="alert">Your review access has ended. Reopen your invitation or request a new one.</main>;
+  return <SharedRevision {...props} pb={pb} />;
+}
+
+function SharedRevision({ revision, shareToken, reviewerName, pb }: ReviewProps & { pb: SharedReviewClient }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const savedCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -212,8 +224,9 @@ function SharedRevision({ revision, shareToken, reviewerName }: { revision: Revi
             <div
               className="prose max-w-none mt-2"
               style={{ fontSize: 14, color: "var(--text-secondary)" }}
-              dangerouslySetInnerHTML={{ __html: revision.description }}
-            />
+            >
+              <ReactMarkdown rehypePlugins={[rehypeRaw, rehypeSanitize]}>{revision.description}</ReactMarkdown>
+            </div>
           )}
         </div>
       </header>

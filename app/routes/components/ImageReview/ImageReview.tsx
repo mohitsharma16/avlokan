@@ -34,20 +34,21 @@ export function ImageReview({ pb, revision, user, assignments, sharedReview = fa
   const annotationsCollection = pb.collection("annotations");
   useEffect(() => {
     let active = true;
-    const unsubscribe = subscribeToRecords(pb, "annotations", ({ action, record }) => {
-      if (record.revisionId !== revision.id) return;
-      setAnnotations(previous => {
-        const others = previous.filter(item => item.id !== record.id);
-        return action === "delete" ? others : [...others, record as unknown as Annotation];
-      });
-    });
-    annotationsCollection.getFullList<Annotation>({
+    const refresh = () => annotationsCollection.getFullList<Annotation>({
       filter: pb.filter("revisionId = {:revision}", { revision: revision.id }), requestKey: null,
     }).then(records => {
       if (active) setAnnotations(records);
     }).catch(() => {
       if (active) setError("Could not load drawings. Reopen this review to try again.");
     });
+    const unsubscribe = subscribeToRecords(pb, "annotations", ({ action, record }) => {
+      if (record.revisionId !== revision.id) return;
+      setAnnotations(previous => {
+        const others = previous.filter(item => item.id !== record.id);
+        return action === "delete" ? others : [...others, record as unknown as Annotation];
+      });
+    }, undefined, refresh);
+    void refresh();
     return () => {
       active = false;
       unsubscribe();

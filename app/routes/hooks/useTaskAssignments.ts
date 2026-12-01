@@ -1,4 +1,5 @@
 import { subscribeToRecords } from "../utils/subscribeToRecords";
+import { SharedReviewClient } from "../utils/sharedReviewClient";
 import { useState, useEffect, useCallback } from "react";
 import type PocketBase from "pocketbase";
 import type { Task } from "../types";
@@ -58,8 +59,8 @@ export function useTaskAssignments({ pb, revisionId }: UseTaskAssignmentsProps) 
                     setTasks((prev) => prev.filter((t) => t.id !== record.id));
                     break;
             }
-        });
-    }, [revisionId, pb]);
+        }, undefined, fetchTasks);
+    }, [revisionId, pb, fetchTasks]);
 
     const createTask = useCallback(
         async (
@@ -82,6 +83,10 @@ export function useTaskAssignments({ pb, revisionId }: UseTaskAssignmentsProps) 
                 );
 
                 // Create notification for the assignee
+                if (pb instanceof SharedReviewClient) {
+                    await fetchTasks();
+                    return record;
+                }
                 try {
                     await pb.collection("notifications").create(
                         {
@@ -104,7 +109,7 @@ export function useTaskAssignments({ pb, revisionId }: UseTaskAssignmentsProps) 
                 throw error;
             }
         },
-        [pb, revisionId]
+        [pb, revisionId, fetchTasks]
     );
 
     const updateTaskStatus = useCallback(
@@ -115,12 +120,13 @@ export function useTaskAssignments({ pb, revisionId }: UseTaskAssignmentsProps) 
                     { status },
                     { requestKey: null }
                 );
+                if (pb instanceof SharedReviewClient) await fetchTasks();
             } catch (error) {
                 console.error("Error updating task status:", error);
                 throw error;
             }
         },
-        [pb]
+        [pb, fetchTasks]
     );
 
     return {

@@ -51,6 +51,18 @@ verification stop granting access. Create and send replacement links from **Shar
 for reviewers who still need access. To revoke a link, set its `revoked` field in
 the PocketBase `share_links` collection.
 
+Deploy `1795512008_shared_review_access.js` alongside the matching app. It
+requires a signed-in account for direct PocketBase review operations and
+protects revision files, including existing uploads. The app streams files for
+both workspace members and verified guests. Reload any workspace tabs opened
+before rollout. Provision workspace accounts through PocketBase.
+
+Guest feedback and media requests recheck the invitation each time. The open
+review refreshes feedback every five seconds and on focus. Revocation blocks
+new requests immediately and the next refresh closes the review. Guests can
+reply, draw, update tasks, and mention or assign the inviter and existing task
+assignees on that revision. Signed-in project membership is tracked in #34.
+
 For deployment, use a PocketBase URL reachable by both the browser and the application server. Vite embeds this public URL during the build. Rebuild the app when the URL changes.
 
 Start the development server with HMR:

@@ -13,6 +13,7 @@ export function useFeedbackSelection(
     followPlayback = false,
 ) {
     const [selection, setSelection] = useState<Selection | null>(null);
+    const [selectionVersion, setSelectionVersion] = useState(0);
     const [playbackCommentId, setPlaybackCommentId] = useState<string | null>(null);
     const selectedComment = selection?.kind === "comment"
         ? comments.find(comment => comment.id === selection.id && comment.revisionId === revisionId)
@@ -60,6 +61,7 @@ export function useFeedbackSelection(
         if (!video || time === null) return;
         video.pause();
         video.currentTime = time;
+        setSelectionVersion(version => version + 1);
     }
 
     function selectComment(comment: Comment, drawings: Annotation[]) {
@@ -84,6 +86,7 @@ export function useFeedbackSelection(
     return {
         activeCommentId: selection ? selectedComment?.id ?? null : playbackCommentId,
         activeAnnotationId: selection?.kind === "drawing" ? selection.id : selectedComment?.annotationId,
+        selectionVersion,
         selectComment,
         selectDrawing,
         clearSelection,

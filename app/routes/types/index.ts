@@ -87,6 +87,10 @@ export interface Annotation {
   duration?: number;
   canvasData: any;
   createdBy?: string;
+  authorId?: string;
+  editVersion?: number;
+  mutationId?: string;
+  deleted?: boolean;
   created?: string;
   updated?: string;
 }

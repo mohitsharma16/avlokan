@@ -5,6 +5,7 @@ export function subscribeToRecords(
     pb: PocketBase,
     collection: string,
     onRecord: (event: RecordSubscription) => void,
+    onReady?: () => void,
 ): () => void {
     let disposed = false;
     const subscription = pb.collection(collection).subscribe("*", (event) => {
@@ -14,6 +15,9 @@ export function subscribeToRecords(
     // Observe setup failures even if the view stays mounted.
     const ready = subscription.catch((error) => {
         console.error("Error subscribing to", collection, error);
+    });
+    void ready.then(() => {
+        if (!disposed) onReady?.();
     });
 
     return () => {

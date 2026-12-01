@@ -16,6 +16,14 @@ interface AnnotationToolbarProps {
     onRedo: () => void;
     canUndo: boolean;
     canRedo: boolean;
+    editingDrawing: boolean;
+    saving: boolean;
+    needsRetry: boolean;
+    conflict: boolean;
+    error: string;
+    onNew: () => void;
+    onReload: () => void;
+    onSaveCopy: () => void;
     // Precision
     snapToGrid?: boolean;
     onToggleSnap?: () => void;
@@ -40,6 +48,9 @@ const iconProps = {
 
 const PenIcon = () => (
     <svg {...iconProps}><path d="M4 20l4-1 10-10a2.121 2.121 0 00-3-3L5 16l-1 4z" /></svg>
+);
+const SelectIcon = () => (
+    <svg {...iconProps}><path d="M5 3l14 10-7 1-3 6-4-17z" /></svg>
 );
 const RectIcon = () => (
     <svg {...iconProps}><rect x="5" y="7" width="14" height="10" rx="1.5" /></svg>
@@ -75,6 +86,7 @@ const TrashIcon = () => (
 );
 
 const TOOLS: { id: AnnotationTool; label: string; shortcut: string; Icon: React.FC }[] = [
+    { id: "select", label: "Select", shortcut: "V", Icon: SelectIcon },
     { id: "pen", label: "Pen", shortcut: "P", Icon: PenIcon },
     { id: "rectangle", label: "Rectangle", shortcut: "R", Icon: RectIcon },
     { id: "circle", label: "Circle", shortcut: "C", Icon: CircleIcon },
@@ -185,6 +197,14 @@ const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
     onRedo,
     canUndo,
     canRedo,
+    editingDrawing,
+    saving,
+    needsRetry,
+    conflict,
+    error,
+    onNew,
+    onReload,
+    onSaveCopy,
     snapToGrid,
     onToggleSnap,
     gridSize,
@@ -237,8 +257,8 @@ const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
 
             <Divider />
 
-            <IconBtn onClick={onUndo} disabled={!canUndo} title="Undo (Ctrl+Z)"><UndoIcon /></IconBtn>
-            <IconBtn onClick={onRedo} disabled={!canRedo} title="Redo (Ctrl+Y)"><RedoIcon /></IconBtn>
+            <IconBtn onClick={onUndo} disabled={!canUndo || saving || needsRetry} title="Undo (Ctrl+Z)"><UndoIcon /></IconBtn>
+            <IconBtn onClick={onRedo} disabled={!canRedo || saving || needsRetry} title="Redo (Ctrl+Y)"><RedoIcon /></IconBtn>
 
             <Divider />
 
@@ -397,7 +417,8 @@ const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
             {/* Save & Clear */}
             <button
                 onClick={onSave}
-                title="Save annotation"
+                disabled={saving || conflict}
+                title="Save drawing"
                 style={{
                     display: "inline-flex",
                     alignItems: "center",
@@ -417,12 +438,13 @@ const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
                 onMouseLeave={(e) => ((e.currentTarget as HTMLButtonElement).style.background = "var(--accent)")}
             >
                 <CheckIcon />
-                Save
+                {saving ? "Saving…" : needsRetry ? "Retry" : "Save"}
             </button>
 
             <button
                 onClick={onClear}
-                title="Clear annotations on this frame"
+                disabled={saving || needsRetry || conflict}
+                title={editingDrawing ? "Clear saved drawing" : "Clear draft"}
                 style={{
                     display: "inline-flex",
                     alignItems: "center",
@@ -448,8 +470,26 @@ const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
                 }}
             >
                 <TrashIcon />
-                Clear
+                {editingDrawing ? "Clear saved drawing" : "Clear draft"}
             </button>
+            {editingDrawing && !conflict && (
+                <button type="button" className="av-btn av-btn-secondary av-btn-sm"
+                    disabled={saving || needsRetry} onClick={onNew}>New drawing</button>
+            )}
+            {needsRetry && (
+                <button type="button" className="av-btn av-btn-secondary av-btn-sm"
+                    disabled={saving} onClick={onNew}>Discard draft</button>
+            )}
+            {conflict && (
+                <div className="flex w-full flex-wrap items-center gap-2 text-xs" role="alert">
+                    <span>This drawing changed while you were editing. Your draft is still open.</span>
+                    <button type="button" className="av-btn av-btn-secondary av-btn-sm"
+                        disabled={saving || needsRetry} onClick={onReload}>Reload saved drawing</button>
+                    <button type="button" className="av-btn av-btn-secondary av-btn-sm"
+                        disabled={saving} onClick={onSaveCopy}>{needsRetry ? "Retry saving copy" : "Save as new drawing"}</button>
+                </div>
+            )}
+            {error && <p className="m-0 w-full text-xs text-(--danger)" role="status">{error}</p>}
         </div>
     );
 };

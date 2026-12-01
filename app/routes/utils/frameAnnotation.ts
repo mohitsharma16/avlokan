@@ -5,19 +5,43 @@ export function frameKey(seconds: number) {
     return Math.round(seconds * 1_000_000);
 }
 
-export function annotationAtTime(annotations: Annotation[], time: number, editing: boolean, selectedId?: string) {
-    const frame = frameKey(time);
-    const selected = selectedId && annotations.find(annotation =>
-        annotation.id === selectedId && frameKey(annotation.timestamp) === frame
-    );
-    if (selected) return selected;
-    let latest: Annotation | null = null;
-    for (const annotation of annotations) {
-        if (frameKey(annotation.timestamp) === frame) return annotation;
-        if (!editing && annotation.timestamp <= time && time <= annotation.timestamp + (annotation.duration || 5)
-            && (!latest || annotation.timestamp > latest.timestamp)) {
-            latest = annotation;
+export function visibleDrawings(annotations: Annotation[], time: number) {
+    return annotations.filter(drawing => frameKey(drawing.timestamp) <= frameKey(time) &&
+        time <= drawing.timestamp + (drawing.duration || 5))
+        .sort((a, b) => a.timestamp - b.timestamp || a.id.localeCompare(b.id));
+}
+
+export function drawingForAttachment(visible: Annotation[], {
+    selectedId, lastSavedId, draftTime,
+}: { selectedId?: string; lastSavedId?: string; draftTime?: number }) {
+    const candidates = draftTime === undefined ? visible : visible.filter(drawing =>
+        frameKey(drawing.timestamp) === frameKey(draftTime));
+    return candidates.find(drawing => drawing.id === selectedId) ??
+        candidates.find(drawing => drawing.id === lastSavedId) ??
+        candidates.at(-1) ?? null;
+}
+
+export function mergeDrawings(current: Annotation[], incoming: Annotation[]) {
+    const byId = new Map(current.map(record => [record.id, record]));
+    let changed = false;
+    for (const record of incoming) {
+        const existing = byId.get(record.id);
+        const version = record.editVersion ?? 0;
+        const existingVersion = existing?.editVersion ?? 0;
+        if (!existing || version > existingVersion ||
+            (version === existingVersion && record.deleted && !existing.deleted)) {
+            byId.set(record.id, record);
+            changed = true;
         }
     }
-    return latest;
+    return changed ? Array.from(byId.values()) : current;
+}
+
+export function videoDrawingViewport(width: number, height: number, videoWidth: number, videoHeight: number) {
+    const fit = Math.min(width / videoWidth, height / videoHeight);
+    return {
+        left: (width - videoWidth * fit) / 2,
+        top: (height - videoHeight * fit) / 2,
+        scale: videoWidth * fit / 1000,
+    };
 }

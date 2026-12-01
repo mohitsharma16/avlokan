@@ -23,110 +23,12 @@ import { ImageReview } from "../components/ImageReview/ImageReview";
 import { AudioReview } from "../components/AudioReview/AudioReview";
 import { ModelReview } from "../components/ModelReview/ModelReview";
 import { isStillImage, revisionMedia } from "../utils/revisionMedia";
+import {
+  authenticateServerPocketBase, createServerPocketBase, guestCookieName, readCookie,
+  signGuestSession, verifyGuestSession, GUEST_SESSION_TTL_SECONDS,
+} from "../utils/guestSession.server";
 
 const pb = new PocketBase(import.meta.env.VITE_POCKETBASE_URL);
-const GUEST_SESSION_TTL_SECONDS = 8 * 60 * 60;
-const textEncoder = new TextEncoder();
-
-interface GuestSession {
-  revisionId: string;
-  shareLinkId: string;
-  email: string;
-  expires: number;
-}
-
-function getServerPocketBaseCredentials() {
-  const email = process.env.POCKETBASE_SUPERUSER_EMAIL || process.env.VITE_SUPERADMIN_EMAIL;
-  const password = process.env.POCKETBASE_SUPERUSER_PASSWORD || process.env.VITE_SUPERADMIN_PASSWORD;
-  if (!email || !password) {
-    throw new Error("PocketBase superuser credentials are not configured on the server.");
-  }
-  return { email, password };
-}
-
-function createServerPocketBase() {
-  getServerPocketBaseCredentials();
-  return new PocketBase(import.meta.env.VITE_POCKETBASE_URL);
-}
-
-async function authenticateServerPocketBase(serverPb: PocketBase) {
-  const { email, password } = getServerPocketBaseCredentials();
-  await serverPb.admins.authWithPassword(email, password, { requestKey: null });
-}
-
-function guestSessionSecret() {
-  return process.env.GUEST_SESSION_SECRET;
-}
-
-function encodeBase64Url(bytes: Uint8Array) {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-
-function decodeBase64Url(value: string) {
-  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
-  const binary = atob(base64 + "=".repeat((4 - (base64.length % 4)) % 4));
-  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
-}
-
-async function guestSessionKey() {
-  const secret = guestSessionSecret();
-  if (!secret || secret.length < 32) {
-    throw new Error("GUEST_SESSION_SECRET must contain at least 32 characters and be configured on the server.");
-  }
-  return crypto.subtle.importKey(
-    "raw",
-    textEncoder.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign", "verify"]
-  );
-}
-
-function guestCookieName(revisionId: string, shareLinkId: string) {
-  return `avlokan_guest_${revisionId}_${shareLinkId}`;
-}
-
-function readCookie(request: Request, name: string) {
-  const entry = request.headers.get("Cookie")?.split(";").map((part) => part.trim())
-    .find((part) => part.startsWith(`${name}=`));
-  return entry?.slice(name.length + 1);
-}
-
-async function signGuestSession(session: GuestSession) {
-  const payload = encodeBase64Url(textEncoder.encode(JSON.stringify(session)));
-  const signature = await crypto.subtle.sign("HMAC", await guestSessionKey(), textEncoder.encode(payload));
-  return `${payload}.${encodeBase64Url(new Uint8Array(signature))}`;
-}
-
-async function verifyGuestSession(value: string | undefined, expected: Pick<GuestSession, "revisionId" | "shareLinkId">) {
-  if (!value || value.length > 4096) return null;
-  try {
-    const [payload, encodedSignature, extra] = value.split(".");
-    if (!payload || !encodedSignature || extra !== undefined) return null;
-    const valid = await crypto.subtle.verify(
-      "HMAC",
-      await guestSessionKey(),
-      decodeBase64Url(encodedSignature),
-      textEncoder.encode(payload)
-    );
-    if (!valid) return null;
-
-    const session = JSON.parse(new TextDecoder().decode(decodeBase64Url(payload))) as GuestSession;
-    if (
-      session.revisionId !== expected.revisionId ||
-      session.shareLinkId !== expected.shareLinkId ||
-      !session.email ||
-      !Number.isFinite(session.expires) ||
-      Date.now() >= session.expires
-    ) return null;
-    return session;
-  } catch {
-    return null;
-  }
-}
-
 interface ActionData {
   errors?: {
     form?: string;
@@ -215,7 +117,6 @@ export async function action({
 }) {
   const formData = await request.formData();
   const submissionType = formData.get("_action");
-
   if (submissionType === "authorize") {
     const emailInput = formData.get("email");
     const email = typeof emailInput === "string" ? emailInput.trim().toLowerCase() : "";
@@ -284,6 +185,7 @@ export default function RevisionViewer() {
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const savedCanvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const discussionRef = useRef<HTMLDivElement>(null);
   const [previewReady, setPreviewReady] = useState(false);
@@ -333,7 +235,7 @@ export default function RevisionViewer() {
     showModal: isAuthorized && isVideo,
   });
 
-  const { activeCommentId, activeAnnotationId, selectComment, selectDrawing, clearSelection } =
+  const { activeCommentId, activeAnnotationId, selectionVersion, selectComment, selectDrawing, clearSelection } =
     useFeedbackSelection(videoRef, comments, revision.id, isAuthorized && isVideo);
 
   // Reuse the same annotation hook from AssetCard
@@ -352,21 +254,31 @@ export default function RevisionViewer() {
     setAnnotationDuration,
     saveAnnotation,
     clearCurrentAnnotations,
-    fetchAnnotations,
     toggleAnnotating,
     undo,
     redo,
     canUndo,
     canRedo,
+    canDraw,
+    editingDrawing,
+    saving,
+    needsRetry,
+    conflict,
+    error: drawingError,
+    startNewDrawing,
+    reloadSaved,
+    saveAsNewDrawing,
   } = useAnnotations({
     pb,
     revision,
-    user: reviewer,
     videoRef,
     canvasRef,
+    savedCanvasRef,
     containerRef,
     showModal: isAuthorized && isVideo,
     selectedAnnotationId: activeAnnotationId,
+    selectionVersion,
+    guestUrl: `/revision/${revision.id}/drawings?token=${encodeURIComponent(shareToken)}`,
   });
 
   // Task assignments hook
@@ -376,11 +288,10 @@ export default function RevisionViewer() {
   });
   const { tasks, createTask, updateTaskStatus } = assignments;
 
-  // Fetch comments and annotations when authorized
+  // Fetch comments when authorized.
   useEffect(() => {
     if (isAuthorized && isVideo && revision.id) {
       fetchComments();
-      fetchAnnotations();
     }
   }, [isAuthorized, isVideo, revision.id]);
 
@@ -549,9 +460,10 @@ export default function RevisionViewer() {
                       width: '100%',
                       height: '100%',
                       zIndex: 10,
-                      pointerEvents: isAnnotating ? 'auto' : 'none',
+                      pointerEvents: canDraw ? 'auto' : 'none',
                     }}
                   >
+                    <canvas ref={savedCanvasRef} style={{ position: "absolute", inset: 0 }} />
                     <canvas ref={canvasRef} />
                     <DrawingOutline bounds={selectedDrawingBounds} />
                   </div>
@@ -573,6 +485,14 @@ export default function RevisionViewer() {
                       onRedo={redo}
                       canUndo={canUndo}
                       canRedo={canRedo}
+                      editingDrawing={editingDrawing}
+                      saving={saving}
+                      needsRetry={needsRetry}
+                      conflict={conflict}
+                      error={drawingError}
+                      onNew={startNewDrawing}
+                      onReload={reloadSaved}
+                      onSaveCopy={saveAsNewDrawing}
                     />
                   )}
 
@@ -602,6 +522,7 @@ export default function RevisionViewer() {
                   </button>
                 </div>
                 <div className="shrink-0 border-t border-(--color-border) p-3">
+                {!isAnnotating && drawingError && <p className="m-0 text-xs text-(--danger)" role="status">{drawingError}</p>}
                 <VideoTimeline videoRef={videoRef} comments={comments} annotations={annotations}
                   activeCommentId={activeCommentId} activeAnnotationId={activeAnnotationId}
                   onMarkerClick={comment => selectComment(comment, annotations)}

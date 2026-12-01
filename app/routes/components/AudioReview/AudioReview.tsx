@@ -13,9 +13,10 @@ interface AudioReviewProps {
   revision: Revision;
   user: { name?: string; email?: string } | null;
   assignments: ReturnType<typeof useTaskAssignments>;
+  sharedReview?: boolean;
 }
 
-export function AudioReview({ pb, revision, user, assignments }: AudioReviewProps) {
+export function AudioReview({ pb, revision, user, assignments, sharedReview = false }: AudioReviewProps) {
   const audio = useRef<HTMLAudioElement>(null);
   const src = revisionMedia(pb, revision).url;
   const editor = useCommentEditor({ pb, revision, user, mediaRef: audio, showModal: true });
@@ -125,8 +126,10 @@ export function AudioReview({ pb, revision, user, assignments }: AudioReviewProp
           <p role="status" className="m-0 text-xs">Enter a start before the end, with both times inside the clip.</p>
         )}
       </section>
-      <aside aria-label="Audio discussion" className="min-h-80 w-full shrink-0 overflow-y-auto border-(--color-border) md:min-h-0 md:w-88 md:border-l">
-        <CommentsPanel {...editor} annotations={[]} activeCommentId={activeCommentId} showRangePresets={false}
+      <aside aria-label="Audio discussion" className={`w-full shrink-0 border-(--color-border) md:min-h-0 md:w-88 md:border-l ${sharedReview
+        ? "flex h-[min(38rem,100%)] min-h-[18rem] flex-col overflow-hidden md:h-auto"
+        : "min-h-80 overflow-y-auto"}`}>
+        <CommentsPanel {...editor} keepComposerVisible={sharedReview} annotations={[]} activeCommentId={activeCommentId} showRangePresets={false}
           onAttachDrawing={editor.attachDrawing} onRemoveDrawing={editor.removeDrawingAttachment} onSelectComment={selectComment}
           onTimeRangeDurationChange={editor.setTimeRangeDuration}
           onExecuteCommand={editor.executeCommand} onRemovePill={editor.removePill}

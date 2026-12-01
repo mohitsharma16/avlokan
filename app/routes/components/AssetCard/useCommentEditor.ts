@@ -327,8 +327,9 @@ export function useCommentEditor({
 
     const handleSubmit = async () => {
         const commenterName = user?.name?.trim() || user?.email?.trim().split("@")[0];
+        const text = editorRef.current?.getValue() ?? commentText;
 
-        if (!commenterName || !commentText.trim()) {
+        if (!commenterName || !text.trim()) {
             alert(
                 "Cannot post comment: User name is missing or comment text is empty."
             );
@@ -343,7 +344,7 @@ export function useCommentEditor({
             const newComment: any = {
                 name: commenterName,
                 timestamp: capturedTimestamp,
-                text: commentText,
+                text,
                 revisionId: revision.id,
             };
             if (drawingAttachment) newComment.annotationId = drawingAttachment.id;
@@ -392,6 +393,7 @@ export function useCommentEditor({
                 }
             }
 
+            editorRef.current?.setValue("");
             setCommentText("");
             setTimestampPills([]);
             setAttachedDrawing(null);

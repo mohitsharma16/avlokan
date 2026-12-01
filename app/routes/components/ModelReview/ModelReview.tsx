@@ -13,9 +13,10 @@ interface ModelReviewProps {
   revision: Revision;
   user: { name?: string; email?: string } | null;
   assignments: ReturnType<typeof useTaskAssignments>;
+  sharedReview?: boolean;
 }
 
-export function ModelReview({ pb, revision, user, assignments }: ModelReviewProps) {
+export function ModelReview({ pb, revision, user, assignments, sharedReview = false }: ModelReviewProps) {
   const editor = useCommentEditor({ pb, revision, user, showModal: true, timed: false });
   const { fetchComments } = editor;
   const [controls, setControls] = useState<ViewpointControls | null>(null);
@@ -73,8 +74,10 @@ export function ModelReview({ pb, revision, user, assignments }: ModelReviewProp
           </button>
         </div>
       </section>
-      <aside aria-label="Model discussion" className="min-h-80 w-full shrink-0 overflow-y-auto border-(--color-border) md:min-h-0 md:w-88 md:border-l">
-        <CommentsPanel {...editor} timed={false} annotations={[]} activeCommentId={activeCommentId}
+      <aside aria-label="Model discussion" className={`w-full shrink-0 border-(--color-border) md:min-h-0 md:w-88 md:border-l ${sharedReview
+        ? "flex h-[min(38rem,100%)] min-h-[18rem] flex-col overflow-hidden md:h-auto"
+        : "min-h-80 overflow-y-auto"}`}>
+        <CommentsPanel {...editor} keepComposerVisible={sharedReview} timed={false} annotations={[]} activeCommentId={activeCommentId}
           composerPlaceholder="Leave feedback on this view…"
           onAttachDrawing={editor.attachDrawing} onRemoveDrawing={editor.removeDrawingAttachment}
           onRemoveViewpoint={editor.removeViewpoint}

@@ -419,18 +419,18 @@ export default function RevisionViewer() {
 
       {isAudio ? (
         <main className="flex min-h-0 flex-1">
-          <AudioReview key={revision.id} pb={pb} revision={revision} user={reviewer} assignments={assignments} />
+          <AudioReview key={revision.id} pb={pb} revision={revision} user={reviewer} assignments={assignments} sharedReview />
         </main>
       ) : isModel ? (
         <main className="flex min-h-0 flex-1">
-          <ModelReview key={revision.id} pb={pb} revision={revision} user={reviewer} assignments={assignments} />
+          <ModelReview key={revision.id} pb={pb} revision={revision} user={reviewer} assignments={assignments} sharedReview />
         </main>
       ) : !isVideo ? (
         <main className="flex min-h-0 flex-1">
-          <ImageReview key={revision.id} pb={pb} revision={revision} user={reviewer} assignments={assignments} />
+          <ImageReview key={revision.id} pb={pb} revision={revision} user={reviewer} assignments={assignments} sharedReview />
         </main>
       ) : <main className="mx-auto flex min-h-0 w-full flex-1 flex-col gap-4 overflow-y-auto p-3 lg:flex-row lg:overflow-hidden lg:p-4">
-          <div className="flex min-h-0 min-w-0 flex-col lg:flex-[2]">
+          <div className="flex min-h-0 min-w-0 shrink-0 flex-col lg:flex-[2]">
             {media.url && (
               <div
                 className="relative flex min-h-0 flex-1 flex-col"
@@ -441,7 +441,7 @@ export default function RevisionViewer() {
                   overflow: "hidden",
                 }}
               >
-                <div className="relative min-h-0 flex-1 bg-black" ref={containerRef}>
+                <div className="relative aspect-video min-h-0 flex-none bg-black lg:aspect-auto lg:flex-1" ref={containerRef}>
                   <video
                     ref={videoRef}
                     playsInline
@@ -450,7 +450,7 @@ export default function RevisionViewer() {
                     controlsList="nodownload"
                     disablePictureInPicture
                     className="absolute inset-0 h-full w-full object-contain"
-                    style={{ position: 'relative', zIndex: 1, maxHeight: "100%" }}
+                    style={{ zIndex: 1 }}
                   />
                   <div
                     style={{
@@ -540,8 +540,9 @@ export default function RevisionViewer() {
             )}
           </div>
 
-          <div ref={discussionRef} className="flex min-h-[24rem] min-w-0 flex-col lg:min-h-0 lg:flex-1">
+          <div ref={discussionRef} className="flex h-[min(38rem,100%)] min-h-[18rem] min-w-0 shrink-0 flex-col lg:h-auto lg:min-h-0 lg:flex-1">
             <div
+              className="flex min-h-0 flex-1 flex-col"
               style={{
                 background: "var(--bg-elevated)",
                 border: "1px solid var(--border)",
@@ -552,6 +553,7 @@ export default function RevisionViewer() {
             >
               <CommentsPanel
                 comments={comments}
+                keepComposerVisible
                 activeCommentId={activeCommentId}
                 isAnnotating={isAnnotating}
                 currentAnnotation={currentAnnotation}

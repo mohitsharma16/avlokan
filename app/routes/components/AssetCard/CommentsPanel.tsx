@@ -15,6 +15,7 @@ const defineMonacoThemes = (monaco: any) => {
 
 interface CommentsPanelProps {
     comments: Comment[];
+    keepComposerVisible?: boolean;
     isAnnotating?: boolean;
     currentAnnotation?: Annotation | null;
     annotations: Annotation[];
@@ -326,6 +327,7 @@ function CommentItem({
 
 const CommentsPanel: React.FC<CommentsPanelProps> = ({
     comments,
+    keepComposerVisible = false,
     isAnnotating,
     currentAnnotation,
     annotations,
@@ -426,7 +428,7 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
 
     return (
         <div
-            className="flex flex-col min-h-0 relative"
+            className={`relative flex min-h-0 flex-col ${keepComposerVisible ? "flex-1 overflow-hidden" : ""}`}
             style={{
                 background: "transparent",
                 padding: 16,
@@ -471,7 +473,9 @@ const CommentsPanel: React.FC<CommentsPanelProps> = ({
                 </div>
             )}
 
-            <div className="flex-1 overflow-y-auto pr-1 min-h-0">
+            <div role={keepComposerVisible ? "region" : undefined} aria-label={keepComposerVisible ? "Comment list" : undefined}
+                tabIndex={keepComposerVisible ? 0 : undefined}
+                className={`min-h-0 flex-1 overflow-y-auto pr-1 ${keepComposerVisible ? "overscroll-y-contain" : ""}`}>
                 {comments.length === 0 ? (
                     <div className="flex items-center justify-center h-32">
                         <p style={{ color: "var(--text-tertiary)", fontSize: 13 }}>No comments yet.</p>

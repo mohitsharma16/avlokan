@@ -1,288 +1,303 @@
-import { subscribeToRecords } from "../../utils/subscribeToRecords";
-import { useState, useRef, useCallback, useEffect } from "react";
-import { Canvas, FabricObject, Circle, Rect, Textbox, PencilBrush, Line, Triangle, Group } from "fabric";
-import { annotationAtTime, frameKey } from "../../utils/frameAnnotation";
+import { useState, useRef, useCallback, useEffect, useMemo } from "react";
+import type PocketBase from "pocketbase";
+import { Canvas, Circle, Rect, Textbox, PencilBrush, Line, Triangle, Group } from "fabric";
+import type { FabricObject } from "fabric";
+import { drawingForAttachment, frameKey, videoDrawingViewport, visibleDrawings } from "../../utils/frameAnnotation";
+import { drawingId } from "../../utils/videoDrawings";
+import type { DrawingWrite } from "../../utils/videoDrawings";
 import type { Annotation } from "../../types";
+import { useDrawingRecords } from "./useDrawingRecords";
+import { drawingInVideoSpace, useSavedDrawings } from "./useSavedDrawings";
 
-export type AnnotationTool = 'pen' | 'rectangle' | 'circle' | 'text' | 'arrow' | 'highlight';
+export type AnnotationTool = 'select' | 'pen' | 'rectangle' | 'circle' | 'text' | 'arrow' | 'highlight';
 
 interface UseAnnotationsProps {
-    pb: any;
-    revision: any;
-    user: any;
+    pb: PocketBase;
+    revision: { id: string };
     videoRef: React.RefObject<HTMLVideoElement | null>;
     canvasRef: React.RefObject<HTMLCanvasElement | null>;
+    savedCanvasRef: React.RefObject<HTMLCanvasElement | null>;
     containerRef: React.RefObject<HTMLDivElement | null>;
     showModal: boolean;
     selectedAnnotationId?: string;
+    selectionVersion: number;
+    guestUrl?: string;
 }
 
+type Draft = { base: Annotation | null; id: string; timestamp: number; videoSpace: boolean };
+
 export function useAnnotations({
-    pb,
-    revision,
-    user,
-    videoRef,
-    canvasRef,
-    containerRef,
-    showModal,
-    selectedAnnotationId,
+    pb, revision, videoRef, canvasRef, savedCanvasRef, containerRef, showModal, selectedAnnotationId, selectionVersion, guestUrl,
 }: UseAnnotationsProps) {
     const fabricCanvasRef = useRef<Canvas | null>(null);
-    const displayedKey = useRef<string | null>(null);
-    const presentedTime = useRef<number | null>(null);
     const pendingLoad = useRef<AbortController | null>(null);
     const writing = useRef(false);
+    const attempt = useRef<DrawingWrite | null>(null);
+    const draft = useRef<Draft | null>(null);
+    const context = useRef("");
     const drawingShapeRef = useRef<FabricObject | null>(null);
-    const drawingOriginRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+    const drawingOriginRef = useRef({ x: 0, y: 0 });
     const isDrawingRef = useRef(false);
-
-    // Undo / Redo stacks (canvas JSON snapshots)
     const undoStackRef = useRef<string[]>([]);
     const redoStackRef = useRef<string[]>([]);
-    const isUndoRedoActionRef = useRef(false);
 
     const [isAnnotating, setIsAnnotating] = useState(false);
     const [annotationTool, setAnnotationTool] = useState<AnnotationTool>('pen');
-    const [annotations, setAnnotations] = useState<Annotation[]>([]);
-    const [currentAnnotation, setCurrentAnnotation] = useState<Annotation | null>(null);
     const [brushColor, setBrushColor] = useState('#ff0000');
     const [brushSize, setBrushSize] = useState(3);
     const [annotationDuration, setAnnotationDuration] = useState(5);
-    const [annotationsLoading, setAnnotationsLoading] = useState(false);
     const [canUndo, setCanUndo] = useState(false);
     const [canRedo, setCanRedo] = useState(false);
+    const [editor, setEditor] = useState<Draft | null>(null);
+    const [loadingDraft, setLoadingDraft] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [needsRetry, setNeedsRetry] = useState(false);
+    const [error, setError] = useState("");
+    const [conflict, setConflict] = useState(false);
+    const [lastSavedId, setLastSavedId] = useState<string>();
+    const [clock, setClock] = useState({ playhead: 0, mediaTime: 0 });
+    const { annotations, merge, write, loadError } = useDrawingRecords(pb, revision.id, showModal, guestUrl);
 
-    // Helper: sync canUndo/canRedo state
     const syncUndoRedoState = useCallback(() => {
         setCanUndo(undoStackRef.current.length > 0);
         setCanRedo(redoStackRef.current.length > 0);
     }, []);
 
-    // Helper: push current canvas state to undo stack
     const pushUndoState = useCallback(() => {
-        if (!fabricCanvasRef.current || isUndoRedoActionRef.current) return;
-        const json = JSON.stringify(fabricCanvasRef.current.toJSON());
-        undoStackRef.current.push(json);
-        // Clear redo stack on new action
+        const canvas = fabricCanvasRef.current;
+        if (!canvas || pendingLoad.current || attempt.current || writing.current) return;
+        undoStackRef.current.push(JSON.stringify(canvas.toJSON()));
         redoStackRef.current = [];
         syncUndoRedoState();
     }, [syncUndoRedoState]);
 
-    // Undo
-    const undo = useCallback(() => {
-        if (!fabricCanvasRef.current || undoStackRef.current.length === 0) return;
-
-        isUndoRedoActionRef.current = true;
-        const canvas = fabricCanvasRef.current;
-
-        // Save current state to redo stack
-        redoStackRef.current.push(JSON.stringify(canvas.toJSON()));
-
-        // Pop from undo stack and load
-        const prevState = undoStackRef.current.pop()!;
-        canvas.loadFromJSON(JSON.parse(prevState)).then(() => {
-            canvas.renderAll();
-            isUndoRedoActionRef.current = false;
-            syncUndoRedoState();
-        });
-    }, [syncUndoRedoState]);
-
-    // Redo
-    const redo = useCallback(() => {
-        if (!fabricCanvasRef.current || redoStackRef.current.length === 0) return;
-
-        isUndoRedoActionRef.current = true;
-        const canvas = fabricCanvasRef.current;
-
-        // Save current state to undo stack
-        undoStackRef.current.push(JSON.stringify(canvas.toJSON()));
-
-        // Pop from redo stack and load
-        const nextState = redoStackRef.current.pop()!;
-        canvas.loadFromJSON(JSON.parse(nextState)).then(() => {
-            canvas.renderAll();
-            isUndoRedoActionRef.current = false;
-            syncUndoRedoState();
-        });
-    }, [syncUndoRedoState]);
-
-    // Initialize Fabric.js canvas
-    useEffect(() => {
-        if (!showModal || !canvasRef.current || !videoRef.current) return;
-
-        const video = videoRef.current;
-        const canvas = new Canvas(canvasRef.current, {
-            isDrawingMode: false,
-            selection: true,
-            preserveObjectStacking: true,
-        });
-
-        const updateCanvasSize = () => {
-            const containerEl = containerRef.current;
-            if (!containerEl) return;
-            const containerRect = containerEl.getBoundingClientRect();
-            if (containerRect.width && containerRect.height) {
-                canvas.setDimensions({
-                    width: containerRect.width,
-                    height: containerRect.height,
-                });
-                // Style the Fabric.js generated wrapper
-                const wrapperEl = canvasRef.current?.parentElement?.querySelector('.canvas-container') as HTMLElement
-                    || canvasRef.current?.parentElement as HTMLElement;
-                if (wrapperEl && wrapperEl.classList.contains('canvas-container')) {
-                    wrapperEl.style.width = '100%';
-                    wrapperEl.style.height = '100%';
-                }
-                canvas.renderAll();
-            }
-        };
-
-        video.addEventListener('loadedmetadata', updateCanvasSize);
-        video.addEventListener('play', updateCanvasSize);
-        window.addEventListener('resize', updateCanvasSize);
-        const resizeObserver = new ResizeObserver(updateCanvasSize);
-        if (containerRef.current) resizeObserver.observe(containerRef.current);
-        updateCanvasSize();
-
-        fabricCanvasRef.current = canvas;
-
-        canvas.freeDrawingBrush = new PencilBrush(canvas);
-
-        // Push undo state after freehand path is created
-        canvas.on('path:created', () => {
-            pushUndoState();
-        });
-
-        return () => {
-            video.removeEventListener('loadedmetadata', updateCanvasSize);
-            video.removeEventListener('play', updateCanvasSize);
-            window.removeEventListener('resize', updateCanvasSize);
-            resizeObserver.disconnect();
-            pendingLoad.current?.abort();
-            pendingLoad.current = null;
-            displayedKey.current = null;
-            presentedTime.current = null;
-            canvas.dispose();
-            fabricCanvasRef.current = null;
-            setCurrentAnnotation(null);
-        };
-    }, [showModal, canvasRef, videoRef, containerRef, pushUndoState]);
-
-    // Older drawings store the playhead time. Keep those exact positions editable.
-    const editTime = useCallback((time: number) => {
-        return annotationAtTime(annotations, time, true)?.timestamp ?? presentedTime.current ?? time;
-    }, [annotations]);
-
-    // Save current annotation to PocketBase
-    const saveAnnotation = useCallback(async () => {
-        if (!fabricCanvasRef.current || !videoRef.current) return;
-
-        const canvas = fabricCanvasRef.current;
-        const video = videoRef.current;
-        if (video.seeking) return;
-        const timestamp = editTime(video.currentTime);
-        const canvasData = canvas.toJSON();
-
-        const existing = annotationAtTime(annotations, timestamp, true, selectedAnnotationId);
-        const key = existing?.id ?? `draft-${frameKey(timestamp)}`;
-        if (writing.current || pendingLoad.current || displayedKey.current !== key) return;
-        writing.current = true;
-        try {
-            const changes = { canvasData, duration: annotationDuration };
-            const collection = pb.collection("annotations");
-            const saved: Annotation = existing
-                ? await collection.update(existing.id, changes)
-                : await collection.create({
-                    ...changes, revisionId: revision.id, timestamp,
-                    createdBy: user?.email || user?.name || "unknown",
-                });
-            setAnnotations(prev => [...prev.filter(ann => ann.id !== saved.id), saved]);
-            if (fabricCanvasRef.current === canvas && displayedKey.current === key) {
-                displayedKey.current = saved.id;
-                setCurrentAnnotation(saved);
-            }
-        } catch (error) {
-            console.error("Error saving annotation:", error);
-            alert("Failed to save annotation. Please try again.");
-        } finally {
-            writing.current = false;
-        }
-    }, [annotations, pb, revision.id, user, annotationDuration, videoRef, editTime, selectedAnnotationId]);
-
-    const loadAnnotationForTime = useCallback((time: number) => {
+    const loadCanvas = useCallback((data: string | object, onError: () => void) => {
         const canvas = fabricCanvasRef.current;
         if (!canvas) return;
-        if (isAnnotating) time = editTime(time);
-        const annotation = annotationAtTime(annotations, time, isAnnotating, selectedAnnotationId);
-        const key = annotation?.id ?? (isAnnotating ? `draft-${frameKey(time)}` : "playback");
-        if (displayedKey.current === key) return;
+        pendingLoad.current?.abort();
+        const controller = new AbortController();
+        pendingLoad.current = controller;
+        setLoadingDraft(true);
+        void canvas.loadFromJSON(data, undefined, { signal: controller.signal }).then(() => {
+            if (!controller.signal.aborted) canvas.requestRenderAll();
+        }).catch(() => {
+            if (!controller.signal.aborted) onError();
+        }).finally(() => {
+            if (pendingLoad.current !== controller) return;
+            pendingLoad.current = null;
+            setLoadingDraft(false);
+        });
+    }, []);
 
+    const restoreHistory = useCallback((from: string[], to: string[]) => {
+        const canvas = fabricCanvasRef.current;
+        if (!canvas || pendingLoad.current || attempt.current || writing.current || !from.length) return;
+        const previous = from.pop()!;
+        to.push(JSON.stringify(canvas.toJSON()));
+        loadCanvas(previous, () => setError("Could not restore this drawing action."));
+        syncUndoRedoState();
+    }, [loadCanvas, syncUndoRedoState]);
+    const undo = useCallback(() => restoreHistory(undoStackRef.current, redoStackRef.current), [restoreHistory]);
+    const redo = useCallback(() => restoreHistory(redoStackRef.current, undoStackRef.current), [restoreHistory]);
+
+    useEffect(() => {
+        if (!showModal || !canvasRef.current) return;
+        const canvas = new Canvas(canvasRef.current, { selection: false, preserveObjectStacking: true });
+        fabricCanvasRef.current = canvas;
+        canvas.freeDrawingBrush = new PencilBrush(canvas);
+        canvas.on("before:path:created", pushUndoState);
+        canvas.on("before:transform", pushUndoState);
+        return () => {
+            pendingLoad.current?.abort();
+            pendingLoad.current = null;
+            fabricCanvasRef.current = null;
+            draft.current = null;
+            attempt.current = null;
+            context.current = "";
+            drawingShapeRef.current = null;
+            isDrawingRef.current = false;
+            writing.current = false;
+            setLastSavedId(undefined);
+            setEditor(null);
+            setIsAnnotating(false);
+            setLoadingDraft(false);
+            setSaving(false);
+            setNeedsRetry(false);
+            setConflict(false);
+            setError("");
+            void canvas.dispose();
+        };
+    }, [showModal, revision.id, canvasRef, pushUndoState]);
+
+    useEffect(() => {
+        const video = videoRef.current;
+        if (!showModal || !video) return;
+        let presentedTime: number | undefined;
+        let callback: number | undefined;
+        const update = () => {
+            const playhead = video.currentTime;
+            const mediaTime = presentedTime ?? playhead;
+            setClock(previous => previous.playhead === playhead && previous.mediaTime === mediaTime
+                ? previous : { playhead, mediaTime });
+        };
+        const onSeeking = () => { presentedTime = undefined; };
+        const onFrame: VideoFrameRequestCallback = (_, frame) => {
+            if (!video.seeking) {
+                presentedTime = frame.mediaTime;
+                if (video.paused) update();
+            }
+            callback = video.requestVideoFrameCallback(onFrame);
+        };
+        if (video.requestVideoFrameCallback) callback = video.requestVideoFrameCallback(onFrame);
+        video.addEventListener("seeking", onSeeking);
+        video.addEventListener("seeked", update);
+        video.addEventListener("timeupdate", update);
+        video.addEventListener("loadedmetadata", update);
+        update();
+        return () => {
+            if (callback !== undefined) video.cancelVideoFrameCallback(callback);
+            video.removeEventListener("seeking", onSeeking);
+            video.removeEventListener("seeked", update);
+            video.removeEventListener("timeupdate", update);
+            video.removeEventListener("loadedmetadata", update);
+        };
+    }, [showModal, revision.id, videoRef]);
+
+    const openDraft = useCallback((base: Annotation | null, timestamp: number) => {
+        const canvas = fabricCanvasRef.current;
+        if (!canvas) return;
         pendingLoad.current?.abort();
         pendingLoad.current = null;
-        displayedKey.current = key;
+        setLoadingDraft(false);
+        attempt.current = null;
+        drawingShapeRef.current = null;
+        isDrawingRef.current = false;
+        canvas.discardActiveObject();
+        canvas.clear();
         undoStackRef.current = [];
         redoStackRef.current = [];
         syncUndoRedoState();
-        canvas.clear();
-        setCurrentAnnotation(null);
-        if (!annotation) return;
-
-        const controller = new AbortController();
-        pendingLoad.current = controller;
-        canvas.loadFromJSON(annotation.canvasData, undefined, { signal: controller.signal }).then(() => {
-            if (controller.signal.aborted) return;
-            canvas.renderAll();
-            setCurrentAnnotation(annotation);
-        }).catch(error => {
-            if (!controller.signal.aborted) {
-                displayedKey.current = null;
-                console.error("Error loading annotation:", error);
-            }
-        }).finally(() => {
-            if (pendingLoad.current === controller) pendingLoad.current = null;
+        const next = { base, timestamp, id: base?.id ?? drawingId(), videoSpace: drawingInVideoSpace(base) };
+        draft.current = next;
+        setEditor(next);
+        setAnnotationTool(tool => base ? "select" : (tool === "select" ? "pen" : tool));
+        setAnnotationDuration(base?.duration || 5);
+        setError("");
+        setConflict(false);
+        setNeedsRetry(false);
+        if (base) loadCanvas(base.canvasData, () => {
+            draft.current = null;
+            setEditor(null);
+            setError("Could not open the saved drawing for editing.");
         });
-    }, [annotations, isAnnotating, syncUndoRedoState, editTime, selectedAnnotationId]);
+    }, [loadCanvas, syncUndoRedoState]);
 
-    // Set up annotation tools
-    const setupAnnotationTool = useCallback((tool: string) => {
-        if (!fabricCanvasRef.current) return;
+    const visible = useMemo(() => visibleDrawings(annotations, Math.max(clock.playhead, clock.mediaTime)), [annotations, clock]);
+    const selected = visible.find(drawing => drawing.id === selectedAnnotationId);
+    const selectedOnFrame = selected && (frameKey(selected.timestamp) === frameKey(clock.playhead) ||
+        frameKey(selected.timestamp) === frameKey(clock.mediaTime));
+    const editTarget = selectedOnFrame ? selected : null;
+    const nextContext = editTarget ? `${editTarget.id}:${selectionVersion}` : String(frameKey(clock.mediaTime));
+    useEffect(() => {
+        if (!isAnnotating || writing.current || attempt.current || conflict || context.current === nextContext) return;
+        context.current = nextContext;
+        openDraft(editTarget, editTarget?.timestamp ?? clock.mediaTime);
+    }, [isAnnotating, nextContext, conflict, editTarget, clock.mediaTime, openDraft]);
 
+    const visibleOnSavedLayer = isAnnotating && editor?.base
+        ? visible.filter(drawing => drawing.id !== editor.id) : visible;
+    const selectedDrawingBounds = useSavedDrawings({
+        enabled: showModal, revisionId: revision.id, videoRef, containerRef, savedCanvasRef,
+        draftCanvas: fabricCanvasRef, videoSpace: editor?.videoSpace ?? true, visible: visibleOnSavedLayer,
+        selectedId: isAnnotating ? undefined : selectedAnnotationId,
+    });
+
+    const sendDrawing = useCallback(async (deleted: boolean, asCopy = false) => {
         const canvas = fabricCanvasRef.current;
-
-        canvas.isDrawingMode = false;
-        canvas.selection = false;
-
-        switch (tool) {
-            case 'pen':
-                canvas.isDrawingMode = true;
-                canvas.selection = false;
-                if (canvas.freeDrawingBrush) {
-                    canvas.freeDrawingBrush.color = brushColor;
-                    canvas.freeDrawingBrush.width = brushSize;
-                }
-                break;
-            case 'rectangle':
-                canvas.defaultCursor = 'crosshair';
-                canvas.hoverCursor = 'crosshair';
-                break;
-            case 'circle':
-                canvas.defaultCursor = 'crosshair';
-                canvas.hoverCursor = 'crosshair';
-                break;
-            case 'text':
-                canvas.defaultCursor = 'text';
-                canvas.hoverCursor = 'text';
-                break;
-            case 'arrow':
-                canvas.defaultCursor = 'crosshair';
-                canvas.hoverCursor = 'crosshair';
-                break;
-            case 'highlight':
-                canvas.defaultCursor = 'crosshair';
-                canvas.hoverCursor = 'crosshair';
-                break;
+        const currentDraft = draft.current;
+        if (!canvas || !currentDraft || writing.current || pendingLoad.current || isDrawingRef.current) return;
+        if (videoRef.current?.seeking || !videoRef.current?.videoWidth) return;
+        const base = asCopy ? null : currentDraft.base;
+        if (deleted && !base) {
+            openDraft(null, clock.mediaTime);
+            return;
         }
-    }, [brushColor, brushSize]);
+        if (!deleted && !canvas.getObjects().length && !attempt.current) return;
+        canvas.discardActiveObject();
+        const serialized = canvas.toObject();
+        if (asCopy && !currentDraft.videoSpace && !attempt.current) {
+            const video = videoRef.current;
+            const { left, top, scale } = videoDrawingViewport(canvas.width, canvas.height, video.videoWidth, video.videoHeight);
+            serialized.objects = serialized.objects.map((object: { left: number; top: number; scaleX: number; scaleY: number }) => ({
+                ...object, left: (object.left - left) / scale, top: (object.top - top) / scale,
+                scaleX: object.scaleX / scale, scaleY: object.scaleY / scale,
+            }));
+        }
+        const request = attempt.current ?? {
+            id: asCopy ? drawingId() : currentDraft.id,
+            operation: base ? "update" : "create",
+            mutationId: drawingId(),
+            expectedVersion: base?.editVersion ?? 0,
+            timestamp: currentDraft.timestamp,
+            duration: annotationDuration,
+            canvasData: deleted ? { objects: [] } : {
+                ...serialized, ...((currentDraft.videoSpace || asCopy) ? { space: "video" } : {}),
+            },
+            deleted,
+        };
+        attempt.current = request;
+        writing.current = true;
+        setSaving(true);
+        setError("");
+        try {
+            const result = await write(request);
+            if (fabricCanvasRef.current !== canvas) return;
+            if ("conflict" in result) {
+                if (result.conflict) merge([result.conflict]);
+                else if (base) merge([{ ...base, deleted: true }]);
+                attempt.current = null;
+                setNeedsRetry(false);
+                setConflict(true);
+                return;
+            }
+            merge([result.saved]);
+            setLastSavedId(result.saved.deleted ? undefined : result.saved.id);
+            openDraft(null, clock.mediaTime);
+        } catch {
+            if (fabricCanvasRef.current !== canvas) return;
+            setNeedsRetry(true);
+            setError("The save could not be confirmed. Retry to keep this drawing.");
+        } finally {
+            if (fabricCanvasRef.current === canvas) {
+                writing.current = false;
+                setSaving(false);
+            }
+        }
+    }, [annotationDuration, clock.mediaTime, merge, openDraft, videoRef, write]);
+
+    const reloadSaved = () => {
+        const latest = annotations.find(drawing => drawing.id === draft.current?.base?.id);
+        openDraft(latest ?? null, latest?.timestamp ?? clock.mediaTime);
+    };
+    const startNewDrawing = () => openDraft(null, clock.mediaTime);
+    const toggleAnnotating = useCallback(() => {
+        if (writing.current || attempt.current || conflict) return;
+        if (!isAnnotating) videoRef.current?.pause();
+        else context.current = "";
+        setIsAnnotating(!isAnnotating);
+    }, [conflict, isAnnotating, videoRef]);
+
+    useEffect(() => {
+        const canvas = fabricCanvasRef.current;
+        if (!canvas) return;
+        canvas.skipTargetFind = loadingDraft || needsRetry || saving;
+        canvas.isDrawingMode = isAnnotating && annotationTool === "pen" && !canvas.skipTargetFind;
+        canvas.defaultCursor = annotationTool === "select" ? "default" : annotationTool === "text" ? "text" : "crosshair";
+        if (canvas.freeDrawingBrush) {
+            canvas.freeDrawingBrush.color = brushColor;
+            canvas.freeDrawingBrush.width = brushSize;
+        }
+    }, [showModal, revision.id, isAnnotating, annotationTool, brushColor, brushSize, loadingDraft, needsRetry, saving]);
 
     // Helper: convert hex color to rgba with opacity
     const hexToRgba = (hex: string, opacity: number): string => {
@@ -294,7 +309,8 @@ export function useAnnotations({
 
     // Handle mouse events for shape drawing — drag-to-draw
     const handleMouseDown = useCallback((e: any) => {
-        if (!fabricCanvasRef.current || annotationTool === 'pen') return;
+        if (!fabricCanvasRef.current || annotationTool === 'pen' || annotationTool === 'select' ||
+            pendingLoad.current || attempt.current || writing.current) return;
         if (isDrawingRef.current) return;
 
         // If user clicked on an existing object, let Fabric.js handle move/resize
@@ -507,7 +523,7 @@ export function useAnnotations({
             canvas.setActiveObject(shape);
         }
 
-        canvas.selection = true;
+        canvas.selection = false;
         canvas.requestRenderAll();
         drawingShapeRef.current = null;
         isDrawingRef.current = false;
@@ -515,7 +531,7 @@ export function useAnnotations({
 
     // Delete selected objects
     const deleteSelected = useCallback(() => {
-        if (!fabricCanvasRef.current) return;
+        if (!fabricCanvasRef.current || pendingLoad.current || attempt.current || writing.current) return;
         const canvas = fabricCanvasRef.current;
         const activeObjects = canvas.getActiveObjects();
         if (activeObjects.length === 0) return;
@@ -525,44 +541,6 @@ export function useAnnotations({
         canvas.discardActiveObject();
         canvas.requestRenderAll();
     }, [pushUndoState]);
-
-    const clearCurrentAnnotations = useCallback(async () => {
-        const canvas = fabricCanvasRef.current;
-        const video = videoRef.current;
-        if (!canvas || !video || video.seeking || writing.current || pendingLoad.current) return;
-        const time = editTime(video.currentTime);
-        const frame = frameKey(time);
-        const existing = annotationAtTime(annotations, time, true, selectedAnnotationId);
-        const key = existing?.id ?? `draft-${frame}`;
-        if (displayedKey.current !== key) return;
-        writing.current = true;
-        try {
-            if (existing) {
-                await pb.collection("annotations").delete(existing.id);
-                setAnnotations(prev => prev.filter(ann => ann.id !== existing.id));
-            }
-            if (fabricCanvasRef.current === canvas && displayedKey.current === key) {
-                canvas.clear();
-                displayedKey.current = `draft-${frame}`;
-                setCurrentAnnotation(null);
-                undoStackRef.current = [];
-                redoStackRef.current = [];
-                syncUndoRedoState();
-            }
-        } catch (error) {
-            console.error("Error deleting annotation:", error);
-            alert("Failed to clear annotation. Please try again.");
-        } finally {
-            writing.current = false;
-        }
-    }, [annotations, pb, videoRef, syncUndoRedoState, editTime, selectedAnnotationId]);
-
-    // Set up annotation tool when it changes
-    useEffect(() => {
-        if (fabricCanvasRef.current) {
-            setupAnnotationTool(annotationTool);
-        }
-    }, [showModal, annotationTool, setupAnnotationTool]);
 
     // Add mouse event listeners for shape drawing
     useEffect(() => {
@@ -579,144 +557,24 @@ export function useAnnotations({
             canvas.off('mouse:move', handleMouseMove);
             canvas.off('mouse:up', handleMouseUp);
         };
-    }, [showModal, handleMouseDown, handleMouseMove, handleMouseUp]);
+    }, [showModal, revision.id, handleMouseDown, handleMouseMove, handleMouseUp]);
 
-    useEffect(() => {
-        const video = videoRef.current;
-        if (!showModal || !video || !video.requestVideoFrameCallback) return;
-        const onSeeking = () => { presentedTime.current = null; };
-        let callback: number;
-        const onFrame: VideoFrameRequestCallback = (_, frame) => {
-            if (!video.seeking) {
-                presentedTime.current = frame.mediaTime;
-                if (video.paused) loadAnnotationForTime(video.currentTime);
-            }
-            callback = video.requestVideoFrameCallback(onFrame);
-        };
-        callback = video.requestVideoFrameCallback(onFrame);
-        video.addEventListener("seeking", onSeeking);
-        return () => {
-            video.cancelVideoFrameCallback(callback);
-            video.removeEventListener("seeking", onSeeking);
-        };
-    }, [showModal, videoRef, loadAnnotationForTime]);
-
-    // Load annotations when video time changes
-    useEffect(() => {
-        if (!videoRef.current || !showModal) return;
-
-        const video = videoRef.current;
-        const handleTimeUpdate = () => {
-            loadAnnotationForTime(video.currentTime);
-        };
-
-        handleTimeUpdate();
-        video.addEventListener('timeupdate', handleTimeUpdate);
-        video.addEventListener('seeked', handleTimeUpdate);
-        return () => {
-            video.removeEventListener('timeupdate', handleTimeUpdate);
-            video.removeEventListener('seeked', handleTimeUpdate);
-        };
-    }, [showModal, videoRef, loadAnnotationForTime]);
-
-    // Fetch annotations from PocketBase when modal opens
-    const fetchAnnotations = useCallback(async () => {
-        if (!revision.id) return;
-        setAnnotationsLoading(true);
-        try {
-            const res = await pb.collection("annotations").getFullList({
-                filter: `revisionId = "${revision.id}"`,
-                sort: "timestamp",
-            });
-            setAnnotations(res);
-        } catch (error) {
-            console.error("Error fetching annotations:", error);
-        } finally {
-            setAnnotationsLoading(false);
-        }
-    }, [revision.id, pb]);
-
-    // Realtime subscription for annotations
-    useEffect(() => {
-        if (!revision.id || !showModal) return;
-
-        return subscribeToRecords(pb, "annotations", (data) => {
-            const record = data.record;
-            // Only process events for this revision
-            if (record.revisionId !== revision.id) return;
-
-            switch (data.action) {
-                case "create":
-                    setAnnotations((prev: any[]) => {
-                        if (prev.some((a: any) => a.id === record.id)) return prev;
-                        return [...prev, record];
-                    });
-                    break;
-                case "update":
-                    setAnnotations((prev: any[]) =>
-                        prev.map((a: any) => (a.id === record.id ? record : a))
-                    );
-                    break;
-                case "delete":
-                    setAnnotations((prev: any[]) => prev.filter((a: any) => a.id !== record.id));
-                    break;
-            }
-        });
-    }, [revision.id, showModal, pb]);
-
-    // Toggle annotation mode
-    const toggleAnnotating = useCallback(() => {
-        const entering = !isAnnotating;
-        setIsAnnotating(entering);
-        if (fabricCanvasRef.current) {
-            fabricCanvasRef.current.selection = entering;
-        }
-        if (videoRef.current) {
-            if (entering) {
-                videoRef.current.pause();
-            }
-        }
-        if (!entering) {
-            // Reset undo/redo when exiting annotation mode
-            undoStackRef.current = [];
-            redoStackRef.current = [];
-            syncUndoRedoState();
-        }
-    }, [isAnnotating, videoRef, syncUndoRedoState]);
-
-    const selectedDrawingObjects = !isAnnotating && selectedAnnotationId && currentAnnotation?.id === selectedAnnotationId
-        ? fabricCanvasRef.current?.getObjects()
-        : undefined;
-    const selectedDrawingBounds = selectedDrawingObjects?.length
-        ? selectedDrawingObjects.map(object => object.getBoundingRect())
-        : [];
+    const currentAnnotation = drawingForAttachment(visible, {
+        selectedId: isAnnotating ? editor?.base?.id : selectedAnnotationId,
+        lastSavedId,
+        draftTime: isAnnotating ? editor?.timestamp : undefined,
+    });
 
     return {
-        isAnnotating,
-        setIsAnnotating,
-        annotationTool,
-        setAnnotationTool,
-        annotations,
-        currentAnnotation,
-        selectedDrawingBounds,
-        brushColor,
-        setBrushColor,
-        brushSize,
-        setBrushSize,
-        annotationDuration,
-        setAnnotationDuration,
-        annotationsLoading,
-        saveAnnotation,
-        clearCurrentAnnotations,
-        fetchAnnotations,
-        toggleAnnotating,
-        fabricCanvasRef,
-        // New: undo/redo
-        undo,
-        redo,
-        canUndo,
-        canRedo,
-        // New: delete selected
-        deleteSelected,
+        isAnnotating, annotationTool, setAnnotationTool, annotations, currentAnnotation, selectedDrawingBounds,
+        brushColor, setBrushColor, brushSize, setBrushSize, annotationDuration, setAnnotationDuration,
+        saveAnnotation: () => sendDrawing(false),
+        clearCurrentAnnotations: () => sendDrawing(true),
+        saveAsNewDrawing: () => sendDrawing(false, true),
+        reloadSaved, startNewDrawing, toggleAnnotating, fabricCanvasRef,
+        undo, redo, canUndo, canRedo, deleteSelected,
+        editingDrawing: Boolean(editor?.base),
+        canDraw: isAnnotating && Boolean(editor) && !loadingDraft && !saving && !needsRetry,
+        saving, needsRetry, conflict, error: error || loadError,
     };
 }

@@ -33,6 +33,7 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
   const reviewer = user ? { name: user.name, email: user.email } : null;
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const savedCanvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [playerContainer, setPlayerContainer] = useState<HTMLDivElement | null>(null);
   const attachPlayer = useCallback((node: HTMLDivElement | null) => {
@@ -100,7 +101,7 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
     showModal: showModal && isVideo,
   });
 
-  const { activeCommentId, activeAnnotationId, selectComment, selectDrawing, clearSelection } =
+  const { activeCommentId, activeAnnotationId, selectionVersion, selectComment, selectDrawing, clearSelection } =
     useFeedbackSelection(videoRef, comments, revision.id, showModal && isVideo, true);
 
   // Annotation hook
@@ -118,7 +119,6 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
     setAnnotationDuration,
     saveAnnotation,
     clearCurrentAnnotations,
-    fetchAnnotations,
     toggleAnnotating,
     fabricCanvasRef,
     undo,
@@ -127,15 +127,25 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
     canRedo,
     deleteSelected,
     annotations,
+    canDraw,
+    editingDrawing,
+    saving,
+    needsRetry,
+    conflict,
+    error: drawingError,
+    startNewDrawing,
+    reloadSaved,
+    saveAsNewDrawing,
   } = useAnnotations({
     pb,
     revision,
-    user,
     videoRef,
     canvasRef,
+    savedCanvasRef,
     containerRef,
     showModal: showModal && isVideo,
     selectedAnnotationId: activeAnnotationId,
+    selectionVersion,
   });
 
   // Task assignments hook
@@ -201,11 +211,10 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
     setIsResizing(true);
   };
 
-  // Fetch comments and annotations when modal opens
+  // Fetch comments when the modal opens.
   useEffect(() => {
     if (showModal && isVideo) {
       fetchComments();
-      fetchAnnotations();
     }
   }, [showModal, isVideo, revision.id, pb]);
 
@@ -264,6 +273,7 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       const toolMap: Record<string, AnnotationTool> = {
+        v: 'select',
         p: 'pen',
         r: 'rectangle',
         c: 'circle',
@@ -402,9 +412,9 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-visible">
             {/* ── Left: frame + docked timeline ── */}
             <div className="av-review-player relative flex min-w-0 flex-none flex-col md:flex-1">
-              <div className="relative aspect-video min-h-0 flex-none bg-black md:aspect-auto md:flex-1" ref={attachPlayer}>
+              <div className="relative aspect-video min-h-0 flex-none overflow-hidden bg-black md:aspect-auto md:flex-1" ref={attachPlayer}>
                 {videoUrl && (
-                  <>
+                  <div className="absolute inset-0" style={transformStyle}>
                     <video
                       ref={videoRef}
                       src={videoUrl}
@@ -421,13 +431,14 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
                         width: '100%',
                         height: '100%',
                         zIndex: 10,
-                        pointerEvents: isAnnotating ? 'auto' : 'none',
+                        pointerEvents: canDraw ? 'auto' : 'none',
                       }}
                     >
+                      <canvas ref={savedCanvasRef} style={{ position: "absolute", inset: 0 }} />
                       <canvas ref={canvasRef} />
                       <DrawingOutline bounds={selectedDrawingBounds} />
                     </div>
-                  </>
+                  </div>
                 )}
 
                 {/* Zoom Toolbar */}
@@ -458,6 +469,14 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
                   onRedo={redo}
                   canUndo={canUndo}
                   canRedo={canRedo}
+                  editingDrawing={editingDrawing}
+                  saving={saving}
+                  needsRetry={needsRetry}
+                  conflict={conflict}
+                  error={drawingError}
+                  onNew={startNewDrawing}
+                  onReload={reloadSaved}
+                  onSaveCopy={saveAsNewDrawing}
                   snapToGrid={snapToGrid}
                   onToggleSnap={() => setSnapToGrid((p) => !p)}
                   gridSize={gridSize}
@@ -468,6 +487,7 @@ const AssetCard: React.FC<AssetCardProps> = ({ revision, context = [], onOpen, o
               )}
               {/* Docked timeline: playhead, comment + annotation markers */}
               <div style={{ borderTop: "1px solid var(--color-border)", background: "var(--color-bg-secondary)", padding: "10px 16px 12px" }}>
+                {!isAnnotating && drawingError && <p className="m-0 text-xs text-(--danger)" role="status">{drawingError}</p>}
                 <VideoTimeline
                   videoRef={videoRef}
                   comments={comments}

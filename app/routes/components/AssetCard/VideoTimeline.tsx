@@ -29,6 +29,15 @@ const VideoTimeline: React.FC<VideoTimelineProps> = ({
     const trackRef = useRef<HTMLDivElement>(null);
     const [duration, setDuration] = useState(0);
     const [currentTime, setCurrentTime] = useState(0);
+    const [trackWidth, setTrackWidth] = useState(0);
+    const [openDrawings, setOpenDrawings] = useState<string>();
+    useEffect(() => {
+        const track = trackRef.current;
+        if (!track) return;
+        const observer = new ResizeObserver(() => setTrackWidth(track.clientWidth));
+        observer.observe(track);
+        return () => observer.disconnect();
+    }, [duration]);
     // Update duration once video metadata loads
     useEffect(() => {
         const video = videoRef.current;
@@ -74,6 +83,7 @@ const VideoTimeline: React.FC<VideoTimelineProps> = ({
 
     const onPointerDown = (e: React.PointerEvent) => {
         if (e.button !== 0 || !videoRef.current || duration === 0) return;
+        setOpenDrawings(undefined);
         onScrub();
         e.currentTarget.setPointerCapture(e.pointerId);
         wasPlaying.current = !videoRef.current.paused;
@@ -95,6 +105,7 @@ const VideoTimeline: React.FC<VideoTimelineProps> = ({
             e.preventDefault();
             e.stopPropagation();
             onScrub();
+            setOpenDrawings(undefined);
             const t = Math.max(0, Math.min(duration, (videoRef.current?.currentTime ?? 0) + (e.key === "ArrowRight" ? step : -step)));
             seek(t);
         }
@@ -115,13 +126,17 @@ const VideoTimeline: React.FC<VideoTimelineProps> = ({
         }];
     });
 
-    const annotationMarkers = annotations.map((a) => ({
-        type: "annotation" as const,
-        id: a.id,
-        time: a.timestamp,
-        label: `Annotation by ${a.createdBy || "unknown"}`,
-        select: () => onAnnotationClick(a),
-    }));
+    const groups: Annotation[][] = [];
+    const markerPosition = (time: number) => Math.max(12, Math.min(trackWidth - 12, time / duration * trackWidth));
+    for (const drawing of [...annotations].sort((a, b) => a.timestamp - b.timestamp || a.id.localeCompare(b.id))) {
+        const group = groups.at(-1);
+        if (group && markerPosition(drawing.timestamp) - markerPosition(group[0].timestamp) < 24) {
+            group.push(drawing);
+        } else {
+            groups.push([drawing]);
+        }
+    }
+    const drawingsToChoose = groups.find(group => group[0].id === openDrawings);
 
     const shown = scrubbing ? scrubTime : currentTime;
     const shownPct = `${(shown / duration) * 100}%`;
@@ -135,7 +150,7 @@ const VideoTimeline: React.FC<VideoTimelineProps> = ({
                 </span>
                 <span style={{ marginLeft: "auto", display: "inline-flex", gap: 14, fontSize: 11, color: "var(--color-text-tertiary)" }}>
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><ReviewMarker kind="comment" />{commentMarkers.length} comment{commentMarkers.length !== 1 ? "s" : ""}</span>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><ReviewMarker kind="annotation" />{annotationMarkers.length} annotation{annotationMarkers.length !== 1 ? "s" : ""}</span>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><ReviewMarker kind="annotation" />{annotations.length} annotation{annotations.length !== 1 ? "s" : ""}</span>
                 </span>
             </div>
         <div className="relative h-12 w-full select-none">
@@ -176,21 +191,54 @@ const VideoTimeline: React.FC<VideoTimelineProps> = ({
             </div>
 
         </div>
-            {[...commentMarkers, ...annotationMarkers].map(marker => {
-                const comment = marker.type === "comment";
-                const active = marker.id === (comment ? activeCommentId : activeAnnotationId);
-                const label = `${comment ? "Comment" : "Annotation"} at ${formatTime(marker.time)} · ${marker.label}`;
+            {commentMarkers.map(marker => {
+                const active = marker.id === activeCommentId;
+                const label = `Comment at ${formatTime(marker.time)} · ${marker.label}`;
                 return (
                     <button key={`${marker.type}-${marker.id}`} type="button"
                         className={`absolute grid h-6 w-6 -translate-x-1/2 place-items-center rounded focus-visible:z-30 focus-visible:outline-2 ${active ? "z-20" : "z-10"}`}
-                        style={{ left: `clamp(12px, ${marker.time / duration * 100}%, calc(100% - 12px))`, top: comment ? 0 : "50%" }}
+                        style={{ left: `clamp(12px, ${marker.time / duration * 100}%, calc(100% - 12px))`, top: 0 }}
                         title={label} aria-label={label} aria-current={active || undefined}
                         onClick={marker.select}>
                         <ReviewMarker kind={marker.type} active={active} />
                     </button>
                 );
             })}
+            {groups.map(group => {
+                const first = group[0];
+                const active = group.some(drawing => drawing.id === activeAnnotationId);
+                const multiple = group.length > 1;
+                const label = multiple
+                    ? `${group.length} drawings near ${formatTime(first.timestamp)}`
+                    : `Drawing at ${formatTime(first.timestamp)} by ${first.createdBy || "Reviewer"}`;
+                return (
+                    <button key={first.id} type="button"
+                        className={`absolute top-1/2 grid h-6 w-6 -translate-x-1/2 place-items-center rounded focus-visible:z-30 focus-visible:outline-2 ${active ? "z-20" : "z-10"}`}
+                        style={{ left: `clamp(12px, ${first.timestamp / duration * 100}%, calc(100% - 12px))` }}
+                        title={label} aria-label={label} aria-current={active || undefined}
+                        aria-expanded={multiple ? openDrawings === first.id : undefined}
+                        onClick={() => {
+                            if (multiple) setOpenDrawings(openDrawings === first.id ? undefined : first.id);
+                            else {
+                                setOpenDrawings(undefined);
+                                onAnnotationClick(first);
+                            }
+                        }}>
+                        <ReviewMarker kind="annotation" active={active} />
+                    </button>
+                );
+            })}
         </div>
+        {drawingsToChoose && drawingsToChoose.length > 1 && (
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Drawings near this time">
+                {drawingsToChoose.map((drawing, index) => (
+                    <button key={drawing.id} type="button" className="av-btn av-btn-secondary av-btn-sm"
+                        aria-pressed={activeAnnotationId === drawing.id} onClick={() => onAnnotationClick(drawing)}>
+                        {index + 1}. {drawing.createdBy || "Reviewer"} · {formatTime(drawing.timestamp)}
+                    </button>
+                ))}
+            </div>
+        )}
         </div>
     );
 };

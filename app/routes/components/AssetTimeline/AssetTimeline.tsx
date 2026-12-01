@@ -80,7 +80,7 @@ const AssetTimeline: React.FC<AssetTimelineProps> = ({ asset, revisions, onClose
                 });
 
                 // 4. Annotations
-                annotations.forEach((a) => {
+                annotations.filter(annotation => !annotation.deleted).forEach((a) => {
                     allEvents.push({
                         id: a.id,
                         type: "annotation_added",

@@ -4,7 +4,7 @@ import { useAuth } from "../contexts/AuthContext";
 import type { AssetRevision } from "../types";
 import { formatRevisionLabel } from "../utils/revisionVersion";
 import AssetCard from "./AssetCard/AssetCard";
-import { isStillImage, revisionMedia } from "../utils/revisionMedia";
+import { isStillImage, revisionMedia, workspaceMediaUrl } from "../utils/revisionMedia";
 
 export interface ReviewLocation {
   clientId: string;
@@ -67,7 +67,7 @@ export default function ContinueReview({ location, refresh }: { location: Review
         <span aria-hidden="true" className="av-mono relative grid aspect-video w-24 shrink-0 place-items-center overflow-hidden rounded-md bg-black text-white">
           {label}
           {revision.thumbnail || (isStillImage(media.type) && media.url) ? (
-            <img alt="" src={revision.thumbnail ? pb.files.getURL(revision, revision.thumbnail) : media.url} draggable={false}
+            <img alt="" src={revision.thumbnail ? workspaceMediaUrl(revision.id, "thumbnail") : media.url} draggable={false}
               className="absolute inset-0 h-full w-full object-contain"
               onError={e => { e.currentTarget.hidden = true; }} />
           ) : media.type === "video" && media.url && (

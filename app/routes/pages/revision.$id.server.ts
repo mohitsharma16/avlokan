@@ -30,10 +30,11 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
     return data({ shareToken: token, revision: null, reviewerName: null }, { headers: privateHeaders });
   }
   const revision = await serverPb.collection("assets_revision")
-    .getOne<Revision>(shareLink.revisionId, { requestKey: null }).catch(error => {
+    .getOne<Revision>(shareLink.revisionId, { fields: "id,title,description,versionNumber,mediaType,video", requestKey: null }).catch(error => {
       if (error.status === 404) throw new Response("This revision could not be found.", { status: 404, headers: privateHeaders });
       throw error;
     });
+  revision.sharedMediaUrl = `/revision/${encodeURIComponent(revision.id)}/media?${new URLSearchParams({ token })}`;
   return data({ shareToken: token, revision, reviewerName: guest.email.split("@")[0] }, { headers: privateHeaders });
 }
 

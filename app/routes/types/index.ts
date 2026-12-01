@@ -67,6 +67,7 @@ export interface Comment {
 
 export interface Revision {
   id: string;
+  sharedMediaUrl?: string;
   versionNumber?: number;
   title: string;
   description: string;

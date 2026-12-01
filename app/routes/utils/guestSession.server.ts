@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import PocketBase from "pocketbase";
+import PocketBase, { BaseAuthStore } from "pocketbase";
 import type { ShareLink } from "../types";
 
 export const GUEST_SESSION_TTL_SECONDS = 8 * 60 * 60;
@@ -24,7 +24,7 @@ function getServerPocketBaseCredentials() {
 
 export function createServerPocketBase() {
   getServerPocketBaseCredentials();
-  return new PocketBase(import.meta.env.VITE_POCKETBASE_URL);
+  return new PocketBase(import.meta.env.VITE_POCKETBASE_URL, new BaseAuthStore());
 }
 
 export async function authenticateServerPocketBase(serverPb: PocketBase) {
@@ -110,13 +110,28 @@ export async function verifyGuestSession(
 
 type ActiveInvitation = ShareLink & { recipientEmail: string };
 
+let authenticatedClient: Promise<PocketBase> | undefined;
+
+async function invitationClient() {
+  if (authenticatedClient) {
+    const current = await authenticatedClient;
+    if (current.authStore.isValid) return current;
+  }
+  const pb = createServerPocketBase();
+  authenticatedClient = authenticateServerPocketBase(pb).then(() => pb).catch(error => {
+    authenticatedClient = undefined;
+    throw error;
+  });
+  return authenticatedClient;
+}
+
 export async function findActiveInvitation(revisionId: string | undefined, token: string | null) {
   if (!revisionId || !token || token.length > 128) return null;
-  const serverPb = createServerPocketBase();
-  await authenticateServerPocketBase(serverPb);
+  const serverPb = await invitationClient();
   const shareLink = await serverPb.collection("share_links").getFirstListItem<ShareLink>(
     serverPb.filter("token = {:token}", { token }), { requestKey: null },
   ).catch(error => {
+    if (error.status === 401 || error.status === 403) authenticatedClient = undefined;
     if (error.status === 404) return null;
     throw error;
   });
@@ -130,6 +145,14 @@ export function readVerifiedGuest(request: Request, shareLink: ActiveInvitation)
   return verifyGuestSession(
     readCookie(request, guestCookieName(revisionId, shareLinkId)), { revisionId, shareLinkId, email },
   );
+}
+
+export async function verifiedReview(request: Request, id: string | undefined) {
+  const invitation = await findActiveInvitation(id, new URL(request.url).searchParams.get("token"));
+  if (!invitation || !await readVerifiedGuest(request, invitation.shareLink)) {
+    throw new Response(null, { status: 403, headers: { "Cache-Control": "private, no-store" } });
+  }
+  return invitation;
 }
 
 export async function verifyInvitationEmail(serverPb: PocketBase, shareLink: ActiveInvitation, code?: string) {

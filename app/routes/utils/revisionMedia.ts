@@ -31,9 +31,13 @@ export function revisionFileFormat(file: Pick<File, "name" | "type">) {
     (!mime || mime === "application/octet-stream" || format.mimes.includes(mime)));
 }
 
-export function revisionMedia(pb: PocketBase, revision: Revision) {
+export function workspaceMediaUrl(id: string, field: "video" | "thumbnail") {
+  return `/workspace-media/${encodeURIComponent(id)}/${field}`;
+}
+
+export function revisionMedia(_pb: PocketBase, revision: Revision) {
   return {
     type: revision.mediaType || "video",
-    url: revision.video ? pb.files.getURL(revision, revision.video) : "",
+    url: revision.video ? revision.sharedMediaUrl ?? workspaceMediaUrl(revision.id, "video") : "",
   } as const;
 }

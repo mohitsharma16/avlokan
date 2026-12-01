@@ -1,4 +1,5 @@
 import { subscribeToRecords } from "../../utils/subscribeToRecords";
+import { SharedReviewClient } from "../../utils/sharedReviewClient";
 import { useState, useRef, useCallback, useEffect } from "react";
 import type { OnMount } from "@monaco-editor/react";
 import type { RecordModel } from "pocketbase";
@@ -372,7 +373,7 @@ export function useCommentEditor({
             });
 
             // Create notifications for each mentioned user
-            for (const mentionedUserId of pendingMentions) {
+            for (const mentionedUserId of pb instanceof SharedReviewClient ? [] : pendingMentions) {
                 try {
                     await pb.collection("notifications").create(
                         {
@@ -457,8 +458,8 @@ export function useCommentEditor({
                     );
                     break;
             }
-        });
-    }, [revision.id, showModal, pb]);
+        }, undefined, fetchComments);
+    }, [revision.id, showModal, pb, fetchComments]);
 
     // Reset command index when filtered commands change
     useEffect(() => {

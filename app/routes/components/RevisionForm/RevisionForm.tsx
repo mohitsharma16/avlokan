@@ -57,9 +57,13 @@ const RevisionForm: React.FC<RevisionFormProps> = ({ assetId, onClose, onSuccess
       onClose();
     } catch (err) {
       console.error("Revision upload failed", err);
-      const fieldError = err instanceof ClientResponseError ? err.response.data?.video?.message : null;
-      setError(typeof fieldError === "string" ? fieldError :
-        err instanceof Error && err.message ? err.message : "Upload failed. Check your connection and try again.");
+      if (err instanceof ClientResponseError && err.status === 413) {
+        setError(`This file is ${formatBytes(file.size)} and exceeds the server’s upload limit. Choose a smaller file and try again.`);
+      } else {
+        const fieldError = err instanceof ClientResponseError ? err.response.data?.video?.message : null;
+        setError(typeof fieldError === "string" ? fieldError :
+          err instanceof Error && err.message ? err.message : "Upload failed. Check your connection and try again.");
+      }
     } finally {
       setLoading(false);
     }

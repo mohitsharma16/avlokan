@@ -127,6 +127,11 @@ and the updated typed media hook. Upload self-contained GLB 2.0 files.
 If export uses Draco or Basis/KTX2 compression, re-export with those options
 disabled. Viewpoint comments keep the camera position, orientation and target.
 
+Apply `pb_migrations/1795512009_revision_upload_limit.js` to raise the standard
+50 MiB revision file limit to 256 MiB. The limit is shared by revision uploads,
+with a separate 5 MiB maximum for SVG files. Adjust the `assets_revision.video`
+file field in PocketBase to set a custom limit.
+
 ## Building for Production
 
 Create a production build:

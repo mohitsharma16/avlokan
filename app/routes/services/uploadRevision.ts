@@ -41,6 +41,14 @@ export async function uploadRevision(
   form.set("description", description);
   form.set("mediaType", format.mediaType);
   form.set("video", file);
-  await revisions.create(form);
+  try {
+    await revisions.create(form);
+  } catch (error) {
+    // PocketBase rejected the upload before saving it. A retry can start fresh.
+    if (error instanceof ClientResponseError && (error.status === 400 || error.status === 413)) {
+      sessionStorage.removeItem(key);
+    }
+    throw error;
+  }
   sessionStorage.removeItem(key);
 }

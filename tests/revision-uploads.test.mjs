@@ -100,6 +100,21 @@ test("concurrent revisions and retries after a lost response", { timeout: 60000 
       await upload(first, "Disconnected");
       assert.deepEqual((await records()).map((r) => r.versionNumber), [1, 2, 3, 4, 5, 6]);
 
+      const rejectedMethods = [];
+      let rejectionStatus = 400;
+      first.beforeSend = (url, options) => {
+        rejectedMethods.push(options.method);
+        options.fetch = async () => Response.json({ message: "Upload rejected." }, { status: rejectionStatus });
+        return { url, options };
+      };
+      await assert.rejects(upload(first, "Oversized"), { status: 400 });
+      rejectionStatus = 413;
+      await assert.rejects(upload(first, "Oversized"), { status: 413 });
+      await assert.rejects(upload(first, "Oversized"), { status: 413 });
+      first.beforeSend = null;
+      assert.deepEqual(rejectedMethods, ["POST", "POST", "POST"]);
+      assert.equal((await records()).length, 6);
+
       const other = await admin.collection("assets").create({});
       await uploadRevision(second, other.id, "Another asset", "", image);
       assert.equal((await records()).find((r) => r.asset === other.id)?.versionNumber, 1);

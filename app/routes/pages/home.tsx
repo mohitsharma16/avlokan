@@ -7,6 +7,8 @@ import type { AssetRevision } from "../types";
 import { formatRevisionLabel } from "../utils/revisionVersion";
 import Header from "../components/Header/Header";
 import RevisionForm from "../components/RevisionForm/RevisionForm";
+import WorkspaceCreateForm from "../components/WorkspaceCreateForm";
+import type { WorkspaceCreationTarget } from "../services/createWorkspaceRecord";
 import { Modal } from "../components/design";
 import RevisionCompare from "../components/RevisionCompare/RevisionCompare";
 import { MediaCompare } from "../components/ImageReview/MediaCompare";
@@ -86,6 +88,10 @@ const selectableStyle = (selected: boolean): React.CSSProperties => ({
 
 type RequestStatus = "loading" | "ready" | "error";
 
+function includeRecord(records: RecordModel[], record: RecordModel) {
+  return records.some(current => current.id === record.id) ? records : [...records, record];
+}
+
 function ListFeedback({ status, label, onRetry }: {
   status: "loading" | "error";
   label: string;
@@ -122,7 +128,6 @@ function Workspace({ storageKey }: { storageKey: string }) {
   }
 
   const [clients, setClients] = useState<RecordModel[]>([]);
-  const [projects, setProjects] = useState<RecordModel[]>([]);
   const [assets, setAssets] = useState<RecordModel[]>([]);
   const [clientStatus, setClientStatus] = useState<RequestStatus>("loading");
   const [assetStatus, setAssetStatus] = useState<RequestStatus>("loading");
@@ -138,6 +143,7 @@ function Workspace({ storageKey }: { storageKey: string }) {
   const [error, setError] = useState<string | null>(null);
   const [revisionRefresh, setRevisionRefresh] = useState(0);
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [creationTarget, setCreationTarget] = useState<WorkspaceCreationTarget | null>(null);
 
   const [compareMode, setCompareMode] = useState(false);
   const [selectedForCompare, setSelectedForCompare] = useState<string[]>([]);
@@ -166,24 +172,6 @@ function Workspace({ storageKey }: { storageKey: string }) {
   }, [pb, clientAttempt]);
 
   useEffect(() => {
-    setSelectedProject("");
-    setSelectedAsset("");
-    setProjects([]);
-    setAssets([]);
-    setRevisions([]);
-
-    if (!selectedClient) return;
-
-    const client = clients.find((c) => c.id === selectedClient);
-    const expanded = (client?.expand?.client_projects as any) ?? [];
-    setProjects(expanded);
-  }, [selectedClient, clients]);
-
-  useEffect(() => {
-    setSelectedAsset("");
-    setAssets([]);
-    setRevisions([]);
-
     if (!selectedProject) return;
 
     setAssetStatus("loading");
@@ -244,7 +232,53 @@ function Workspace({ storageKey }: { storageKey: string }) {
     setRevisionRefresh((previous) => previous + 1);
   };
 
+  function selectAsset(id: string) {
+    if (id === selectedAsset) return;
+    setSelectedAsset(id);
+    setRevisions([]);
+    setError(null);
+    setLoading(Boolean(id));
+  }
+
+  function selectProject(id: string) {
+    if (id === selectedProject) return;
+    setSelectedProject(id);
+    setAssets([]);
+    setAssetStatus("loading");
+    selectAsset("");
+  }
+
+  function selectClient(id: string) {
+    if (id === selectedClient) return;
+    setSelectedClient(id);
+    selectProject("");
+  }
+
+  function handleCreated(target: WorkspaceCreationTarget, record: RecordModel) {
+    if (target.kind === "client") {
+      setClients(current => includeRecord(current, record));
+      selectClient(record.id);
+    } else if (target.kind === "project") {
+      setClients(current => current.map(client => {
+        if (client.id !== target.parent.id) return client;
+        return {
+          ...client,
+          expand: {
+            ...client.expand,
+            client_projects: includeRecord(client.expand?.client_projects ?? [], record),
+          },
+        };
+      }));
+      selectProject(record.id);
+    } else {
+      setAssets(current => includeRecord(current, record));
+      selectAsset(record.id);
+    }
+    setCreationTarget(null);
+  }
+
   const selectedClientRec = clients.find((c) => c.id === selectedClient);
+  const projects: RecordModel[] = selectedClientRec?.expand?.client_projects ?? [];
   const selectedProjectRec = projects.find((p) => p.id === selectedProject);
   const selectedAssetRec = assets.find((a) => a.id === selectedAsset);
   const firstName = ((user?.name as string) || (user?.email as string) || "").split(/[ @]/)[0];
@@ -269,7 +303,11 @@ function Workspace({ storageKey }: { storageKey: string }) {
         {lastReview && <ContinueReview key={lastReview.revisionId} location={lastReview} refresh={reviewRefresh} />}
 
         {/* ── Clients ── */}
-        <Section index="01" title="Clients" count={clientStatus === "ready" ? clients.length : undefined}>
+        <Section index="01" title="Clients" count={clientStatus === "ready" ? clients.length : undefined}
+          actions={clientStatus === "ready" && (
+            <button className="av-btn av-btn-secondary av-btn-sm" onClick={() => setCreationTarget({ kind: "client" })}>New client</button>
+          )}
+        >
           {clientStatus !== "ready" ? (
             <ListFeedback status={clientStatus} label="clients" onRetry={() => setClientAttempt(n => n + 1)} />
           ) : clients.length === 0 ? (
@@ -285,7 +323,7 @@ function Workspace({ storageKey }: { storageKey: string }) {
                 return (
                   <div key={client.id} style={{ position: "relative" }}>
                     <button
-                      onClick={() => setSelectedClient(client.id)} aria-pressed={isSelected}
+                      onClick={() => selectClient(client.id)} aria-pressed={isSelected}
                       className="av-surface av-surface-interactive"
                       style={{ ...selectableStyle(isSelected), width: "100%", display: "flex", alignItems: "flex-start", gap: 14, padding: 16, paddingRight: 84, borderRadius: "var(--av-radius-lg)" }}
                     >
@@ -317,33 +355,39 @@ function Workspace({ storageKey }: { storageKey: string }) {
         </Section>
 
         {/* ── Projects ── */}
-        {projects.length > 0 && (
-          <Section index="02" title="Projects" count={projects.length}>
-            <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))" }}>
-              {projects.map((project) => {
-                const isSelected = selectedProject === project.id;
-                return (
-                  <button key={project.id} onClick={() => {
-                    if (isSelected) return;
-                    setAssetStatus("loading");
-                    setSelectedProject(project.id);
-                  }} aria-pressed={isSelected} className="av-surface av-surface-interactive" style={{ ...selectableStyle(isSelected), padding: "16px 18px", borderRadius: "var(--av-radius-lg)" }}>
-                    <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600, letterSpacing: "-0.02em" }}>{project.name}</h3>
-                    {project.description && (
-                      <p style={{ fontSize: 12.5, color: "var(--color-text-secondary)", margin: "6px 0 0", lineHeight: 1.45, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical" as const }}>
-                        {stripMarkdown(project.description)}
-                      </p>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+        {selectedClientRec && (
+          <Section index="02" title="Projects" count={projects.length}
+            actions={<button className="av-btn av-btn-secondary av-btn-sm" onClick={() => setCreationTarget({ kind: "project", parent: selectedClientRec })}>New project</button>}
+          >
+            {projects.length === 0 ? (
+              <Empty title="No projects yet." hint="Create a project to organize this client’s assets." />
+            ) : (
+              <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))" }}>
+                {projects.map((project) => {
+                  const isSelected = selectedProject === project.id;
+                  return (
+                    <button key={project.id} onClick={() => selectProject(project.id)} aria-pressed={isSelected} className="av-surface av-surface-interactive" style={{ ...selectableStyle(isSelected), padding: "16px 18px", borderRadius: "var(--av-radius-lg)" }}>
+                      <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600, letterSpacing: "-0.02em" }}>{project.name}</h3>
+                      {project.description && (
+                        <p style={{ fontSize: 12.5, color: "var(--color-text-secondary)", margin: "6px 0 0", lineHeight: 1.45, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical" as const }}>
+                          {stripMarkdown(project.description)}
+                        </p>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </Section>
         )}
 
         {/* ── Assets ── */}
-        {selectedProject && (
-          <Section index="03" title="Assets" count={assetStatus === "ready" ? assets.length : undefined}>
+        {selectedProjectRec && (
+          <Section index="03" title="Assets" count={assetStatus === "ready" ? assets.length : undefined}
+            actions={assetStatus === "ready" && (
+              <button className="av-btn av-btn-secondary av-btn-sm" onClick={() => setCreationTarget({ kind: "asset", parent: selectedProjectRec })}>New asset</button>
+            )}
+          >
             {assetStatus !== "ready" ? (
               <ListFeedback status={assetStatus} label="assets" onRetry={() => setAssetAttempt(n => n + 1)} />
             ) : assets.length === 0 ? (
@@ -354,7 +398,7 @@ function Workspace({ storageKey }: { storageKey: string }) {
                 const isSelected = selectedAsset === asset.id;
                 return (
                   <button
-                    key={asset.id} onClick={() => setSelectedAsset(asset.id)} aria-pressed={isSelected}
+                    key={asset.id} onClick={() => selectAsset(asset.id)} aria-pressed={isSelected}
                     className="av-btn"
                     style={{ borderRadius: "var(--av-radius-pill)", height: 36, background: isSelected ? "var(--color-accent)" : "var(--color-surface)", color: isSelected ? "var(--color-accent-ink)" : "var(--color-text-primary)", borderColor: isSelected ? "var(--color-accent)" : "var(--color-border-strong)" }}
                   >
@@ -473,6 +517,11 @@ function Workspace({ storageKey }: { storageKey: string }) {
           </>
         )}
       </Modal>
+
+      {creationTarget && (
+        <WorkspaceCreateForm target={creationTarget} onClose={() => setCreationTarget(null)}
+          onCreated={record => handleCreated(creationTarget, record)} />
+      )}
 
       {isFormOpen && (
         <RevisionForm assetId={selectedAsset} onClose={() => setIsFormOpen(false)} onSuccess={handleUploadSuccess} />

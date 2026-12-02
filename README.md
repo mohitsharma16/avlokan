@@ -73,6 +73,10 @@ yarn dev
 
 Your application will be available at `http://localhost:5173`.
 
+Install `pb_hooks/workspace_creation.pb.js` in the PocketBase instance’s hooks
+directory and restart PocketBase to enable client, project, and asset creation
+from the workspace. The hook uses the existing collections and access rules.
+
 ### PocketBase revision migration
 
 Before deploying the revision upload changes, back up PocketBase and pause uploads. Copy

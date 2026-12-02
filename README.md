@@ -73,6 +73,19 @@ yarn dev
 
 Your application will be available at `http://localhost:5173`.
 
+The landing page previews use optional public URLs. For local demos, put files
+under `public/landing/` and set the corresponding paths in `.env.local` before
+running or building the site.
+
+```dotenv
+VITE_LANDING_VIDEO_URL=/landing/preview.mp4
+VITE_LANDING_IMAGE_URL=/landing/preview.jpg
+VITE_LANDING_AUDIO_URL=/landing/preview.wav
+VITE_LANDING_MODEL_URL=/landing/preview.glb
+```
+
+Chapters with no media URL show their format and description.
+
 Install `pb_hooks/workspace_creation.pb.js` in the PocketBase instance’s hooks
 directory and restart PocketBase to enable client, project, and asset creation
 from the workspace. The hook uses the existing collections and access rules.

@@ -17,6 +17,7 @@ export interface ModelSurfacePin {
 export interface ModelViewportProps {
   src: string;
   title: string;
+  showcase?: boolean;
   onReady?: (controls: ViewpointControls | null) => void;
   pins?: readonly ModelSurfacePin[];
   placingPin?: boolean;
@@ -29,7 +30,7 @@ const ModelViewport = lazy(() => import("./ModelViewport"));
 
 export function ModelPreview(props: ModelViewportProps) {
   return (
-    <Suspense fallback={<p role="status" className="p-4">Loading 3D preview…</p>}>
+    <Suspense fallback={<p role="status" className={props.showcase ? "av-media-model-status" : "p-4"}>Loading 3D preview…</p>}>
       <ModelViewport key={props.src} {...props} />
     </Suspense>
   );

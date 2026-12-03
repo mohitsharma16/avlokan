@@ -48,7 +48,7 @@ function disposeModel(root: Object3D) {
 }
 
 export default function ModelViewport({
-  src, title, onReady, pins = NO_PINS, placingPin = false, onPlacePin, onCancelPin, onSelectPin,
+  src, title, showcase = false, onReady, pins = NO_PINS, placingPin = false, onPlacePin, onCancelPin, onSelectPin,
 }: ModelViewportProps) {
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -66,17 +66,21 @@ export default function ModelViewport({
 
     let renderer: WebGLRenderer;
     try {
-      renderer = new WebGLRenderer({ canvas: surface, antialias: true, powerPreference: "low-power" });
+      renderer = new WebGLRenderer({ canvas: surface, alpha: showcase, antialias: true, powerPreference: "low-power" });
     } catch {
       setError("This browser couldn’t start the 3D preview. Try a browser or device with WebGL 2 enabled.");
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setClearColor(0x18181d);
+    renderer.setClearColor(0x18181d, showcase ? 0 : 1);
 
     const scene = new Scene();
     const camera = new PerspectiveCamera(42, 1, 0.005, 300);
     const controls = new OrbitControls(camera, surface);
+    if (showcase) {
+      controls.enableZoom = false;
+      surface.style.touchAction = "pan-y";
+    }
     controls.minDistance = 0.08;
     controls.maxDistance = 90;
     controls.enabled = false;
@@ -119,7 +123,7 @@ export default function ModelViewport({
     const reset = () => {
       const halfFov = camera.fov * Math.PI / 360;
       const horizontal = Math.atan(Math.tan(halfFov) * camera.aspect);
-      const distance = 1.2 / Math.sin(Math.min(halfFov, horizontal));
+      const distance = (showcase ? 1.02 : 1.2) / Math.sin(Math.min(halfFov, horizontal));
       controls.target.set(0, 0, 0);
       camera.position.set(1, 0.65, 1.1).setLength(distance);
       controls.update();
@@ -228,7 +232,7 @@ export default function ModelViewport({
       disposeModel(frame);
       renderer.dispose();
     };
-  }, [onReady, src]);
+  }, [onReady, showcase, src]);
 
   useEffect(() => { actions?.setPins(pins); }, [actions, pins]);
   useEffect(() => {
@@ -247,8 +251,8 @@ export default function ModelViewport({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div ref={container} className="relative min-h-72 flex-1 overflow-hidden rounded-md border border-(--color-border) bg-(--color-bg-tertiary)">
+    <div className={showcase ? "av-media-model-viewer" : "flex min-h-0 flex-1 flex-col gap-2"}>
+      <div ref={container} className={showcase ? "av-media-model-canvas" : "relative min-h-72 flex-1 overflow-hidden rounded-md border border-(--color-border) bg-(--color-bg-tertiary)"}>
         <canvas ref={canvas} aria-label={`${title} 3D preview`} tabIndex={placingPin ? 0 : undefined}
           className={`absolute inset-0 block h-full w-full ${placingPin ? "cursor-crosshair focus-visible:outline-2 focus-visible:-outline-offset-2" : ""}`}
           onPointerDown={event => {
@@ -291,14 +295,14 @@ export default function ModelViewport({
           );
         })}
         {(error || !src) ? (
-          <p role="alert" className="absolute inset-0 m-0 grid place-items-center bg-(--color-bg-secondary) p-4 text-center text-sm">
+          <p role="alert" className={showcase ? "av-media-model-status" : "absolute inset-0 m-0 grid place-items-center bg-(--color-bg-secondary) p-4 text-center text-sm"}>
             {error || "This revision has no GLB file."}
           </p>
         ) : !actions && (
-          <p role="status" className="absolute inset-0 m-0 grid place-items-center bg-(--color-bg-secondary) p-4 text-sm">Loading 3D model…</p>
+          <p role="status" className={showcase ? "av-media-model-status" : "absolute inset-0 m-0 grid place-items-center bg-(--color-bg-secondary) p-4 text-sm"}>Loading 3D model…</p>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="3D camera controls">
+      <div className={showcase ? "av-media-model-controls" : "flex flex-wrap items-center gap-2"} role="group" aria-label="3D camera controls">
         <button type="button" className="av-btn av-btn-secondary av-btn-sm" disabled={!actions} aria-label="Orbit left"
           onClick={() => actions?.orbit(-Math.PI / 12, 0)}>←</button>
         <button type="button" className="av-btn av-btn-secondary av-btn-sm" disabled={!actions} aria-label="Orbit right"
@@ -318,7 +322,7 @@ export default function ModelViewport({
         <p role="status" className="m-0 text-xs text-(--color-text-secondary)">
           {pinMiss ? "No model surface there. Choose a visible part of the model." : "Click a surface, or press Enter in the preview to pin the center."}
         </p>
-      ) : (
+      ) : !showcase && (
         <p className="m-0 text-xs text-(--color-text-secondary)">Drag to orbit, scroll to zoom, or right-drag to move the target.</p>
       )}
     </div>
